@@ -34,7 +34,7 @@ test('new enrollment is11 digits but historical meter selection does not reinter
 test('AC lab application means durable device credit, never load switching', () => {
   const applied = parseEnergyTokens({ tokens: [{ ...token, state: 'APPLIED', application_environment: 'AC_LAB' }] })[0];
   assert.match(tokenLoadingLabel(applied), /Credit saved on AC lab device/);
-  assert.match(tokenLoadingLabel(applied), /relay output disabled/);
+  assert.match(tokenLoadingLabel(applied), /physical relay contact unconfirmed/);
   assert.doesNotMatch(tokenLoadingLabel(applied), /Units loaded/);
 });
 

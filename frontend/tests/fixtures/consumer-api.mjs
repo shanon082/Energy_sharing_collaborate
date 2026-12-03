@@ -1,5 +1,6 @@
 // Synthetic loopback browser fixtures only. Never imported by application code.
 import http from 'node:http';
+import {measuredReading} from './measured-reading.mjs';
 import https from 'node:https';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -106,6 +107,11 @@ const handler=async(req,res)=>{
   if(!purchase&&mode.assessmentError)return result(res,503,{message:'Fixture assessment service unavailable.'});
   const id=Number(url.searchParams.get('meter_id'));if(mode.delay&&id===11)await new Promise(resolve=>setTimeout(resolve,1800));
   return result(res,200,{assessment:purchase?null:assessment(id),policy:purchase?policy:loanPolicy(),purchase_policy:policy,pricing:{available:true,message:'',revision:'fixture-v1'},purchase_pricing:{available:true,message:'',revision:'fixture-v1'}});
+ }
+ if(/^meter\/mobile-meters\/\d+\/measured-consumption\/$/.test(path)){
+  const meter=meters.find(row=>path.includes(`/${row.id}/`));
+  if(mode.readingError)return result(res,503,{message:'Synthetic reading unavailable, support reference QA-READ-503'});
+  return result(res,200,measuredReading(meter,url.searchParams.get('environment'),Number(url.searchParams.get('days')),{stale:mode.staleReading,missing:mode.missingReading,long:mode.longReading}));
  }
  if(/^meter\/mobile-meters\/\d+\/$/.test(path)){
   const meter=meters.find(row=>path.includes(`/${row.id}/`));if(!meter||mode.noMeters)return result(res,404,{});

@@ -25,5 +25,5 @@ export function parseEnergyTokens(value: unknown, allocationId?: number): Energy
   });
 }
 export function tokenLoadingLabel(token: EnergyToken): string {
-  return token.state === "APPLIED" && token.application_environment === "AC_LAB" ? "Credit saved on AC lab device — relay output disabled; load feedback unknown." : token.state === "APPLIED" ? "Units loaded on meter — software bench confirmation only." : "Awaiting meter confirmation.";
+  return token.state === "APPLIED" && token.application_environment === "AC_LAB" ? "Credit saved on AC lab device · physical relay contact unconfirmed." : token.state === "APPLIED" ? "Credit saved in the software bench only · physical device unconfirmed." : "Awaiting meter confirmation.";
 }

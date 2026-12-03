@@ -8,6 +8,7 @@
 #include <hd44780.h>
 #include <hd44780ioClass/hd44780_I2Cexp.h>
 #include <Keypad.h>
+#include <driver/gpio.h>
 #include <esp_system.h>
 #include <esp_task_wdt.h>
 #include <mbedtls/sha256.h>
@@ -155,9 +156,23 @@ void eraseToken() {
   memset(tokenDigits, 0, sizeof tokenDigits);
   tokenLength = 0;
 }
+#if GPAWA_COMMISSIONED_OUTPUT
+constexpr gpio_num_t RELAY_GPIO = static_cast<gpio_num_t>(hw::SWITCH_PIN);
+
+bool initializeRelayOutput() {
+  gpio_config_t config{};
+  config.pin_bit_mask = 1ULL << hw::SWITCH_PIN;
+  config.mode = GPIO_MODE_INPUT_OUTPUT;
+  // The Arduino core ignores digitalWrite before pinMode. Preload the output
+  // latch directly so enabling the driver starts at the inactive level.
+  return gpio_set_level(RELAY_GPIO, hw::RELAY_INACTIVE_LEVEL) == ESP_OK &&
+         gpio_config(&config) == ESP_OK;
+}
+#endif
+
 void switchOff() {
-#if GPAWA_COMMISSIONED_OUTPUT && !GPAWA_USB_EXERCISE
-  digitalWrite(hw::SWITCH_PIN, hw::RELAY_INACTIVE_LEVEL);
+#if GPAWA_COMMISSIONED_OUTPUT
+  gpio_set_level(RELAY_GPIO, hw::RELAY_INACTIVE_LEVEL);
 #endif
   outputOn = false;
 }
@@ -1396,7 +1411,14 @@ void outputTick() {
     GPAWA_USB_EXERCISE || clockValid(), leaseLive, offlineApproved,
   };
   const char* inhibit = outputInhibit(conditions);
-  if (inhibit) switchOff();
+  if (inhibit) {
+    switchOff();
+  } else {
+#if GPAWA_COMMISSIONED_OUTPUT
+    gpio_set_level(RELAY_GPIO, hw::RELAY_ACTIVE_LEVEL);
+#endif
+    outputOn = GPAWA_COMMISSIONED_OUTPUT || GPAWA_USB_EXERCISE;
+  }
   const char* block = inhibit ? inhibit : offlineApproved && (!sessionReady || recoveryRequired)
       ? "AUTHORIZED_OFFLINE" : "AUTHORIZED";
   static uint32_t lastDiagnostic = 0;
@@ -1404,24 +1426,24 @@ void outputTick() {
   if (strcmp(lastBlock, block) || now - lastDiagnostic >= 5000) {
     snprintf(lastBlock, sizeof lastBlock, "%s", block);
     lastDiagnostic = now;
-    Serial.printf("OUTPUT_STATUS block=%s mode=%s storage=%s sensor=%s credit=%s ack_pending=%s session=%s wifi=%s armed=%s fault=%s hold=%s measurement=%s gpio14=%s\n",
+#if GPAWA_COMMISSIONED_OUTPUT
+    const int driveLevel = outputOn ? hw::RELAY_ACTIVE_LEVEL : hw::RELAY_INACTIVE_LEVEL;
+    const char* drive = driveLevel == HIGH ? "HIGH" : "LOW";
+    const char* pad = gpio_get_level(RELAY_GPIO) == HIGH ? "HIGH" : "LOW";
+#else
+    const char* drive = "NOT_DRIVEN";
+    const char* pad = "UNAVAILABLE";
+#endif
+    Serial.printf("OUTPUT_STATUS block=%s mode=%s storage=%s sensor=%s credit=%s ack_pending=%s session=%s wifi=%s armed=%s fault=%s hold=%s measurement=%s gpio14=%s command=%s drive=%s pad=%s contact=UNKNOWN\n",
                   block, GPAWA_AUTH_CREDIT_ONLY ? "AUTH_CREDIT_ONLY" : "METERED",
                   storageOK ? "READY" : "UNAVAILABLE",
                   GPAWA_AUTH_CREDIT_ONLY ? "DISABLED_BY_MODE" : conditions.sensorReady ? "HEALTHY" : "MISSING_OR_INVALID",
                   state.availableUWh ? "AVAILABLE" : "ZERO", state.ackPending ? "YES" : "NO",
                   sessionReady ? "READY" : "NOT_READY", WiFi.status() == WL_CONNECTED ? "CONNECTED" : "OFFLINE",
                   inhibit ? "NO" : "YES", fatal ? "YES" : "NO", state.hold ? "YES" : "NO",
-                  measurementState(state), GPAWA_COMMISSIONED_OUTPUT ? "CONTROLLED" : "NOT_DRIVEN");
+                  measurementState(state), GPAWA_COMMISSIONED_OUTPUT ? "CONTROLLED" : "NOT_DRIVEN",
+                  outputOn ? "ON" : "OFF", drive, pad);
   }
-  if (inhibit) return;
-#if GPAWA_COMMISSIONED_OUTPUT && !GPAWA_USB_EXERCISE
-  digitalWrite(hw::SWITCH_PIN, hw::RELAY_ACTIVE_LEVEL);
-  outputOn = true;
-#elif GPAWA_USB_EXERCISE
-  outputOn = true;  // logical indicator; no relay GPIO written
-#else
-  outputOn = false;
-#endif
 }
 bool viewingMeter = false;
 uint32_t meterShownAt = 0;
@@ -1635,12 +1657,16 @@ void firmwareSetup() {
   wifiCheckSetup();
   return;
 #endif
-#if !GPAWA_USB_EXERCISE && GPAWA_COMMISSIONED_OUTPUT
-  digitalWrite(hw::SWITCH_PIN, hw::RELAY_INACTIVE_LEVEL);
-  pinMode(hw::SWITCH_PIN, OUTPUT);
-  switchOff();
+#if GPAWA_COMMISSIONED_OUTPUT
+  const bool relayReady = initializeRelayOutput();
 #endif
   Serial.begin(115200);
+#if GPAWA_COMMISSIONED_OUTPUT
+  if (!relayReady) {
+    latch("Relay GPIO setup failed");
+    return;
+  }
+#endif
   pinMode(hw::BEEP, OUTPUT);
   digitalWrite(hw::BEEP, LOW);
   Wire.begin(hw::SDA_PIN, hw::SCL_PIN);

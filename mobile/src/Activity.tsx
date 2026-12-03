@@ -1,3 +1,4 @@
+import { CopyReference } from "../../frontend/src/components/customer-feedback.tsx";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { SessionManager } from "./auth/session.ts";
 import { dateTime, energy, ugx } from "./format.ts";
@@ -68,7 +69,7 @@ export function Activity({ session }: { session: SessionManager }) {
     <h1>Activity</h1><p className="muted">Receipts, alerts and account updates.</p>
     <button className="secondary" disabled={busy} onClick={reload}>{busy ? "Refreshing…" : "Refresh activity"}</button>
     {error && <p className="error" role="alert">{error}</p>}
-    {detail && <section className="panel"><h2>Receipt details</h2>
+    {detail && <section className="panel"><h2>Receipt details</h2><CopyReference value={detail.external_id} />
       <p>{detail.purpose} · {detail.status}</p><p>Recorded amount: {ugx(detail.amount_ugx)}</p>
       <p>{detail.environment === "SIMULATOR" ? "Simulation only" : "Stored payment record"} ·
         {detail.settlement_recorded ? ` Settlement recorded ${dateTime(detail.settled_at)}` : " Settlement not confirmed"}</p>

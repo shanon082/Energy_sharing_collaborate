@@ -1,0 +1,87 @@
+/* One brand palette across web and Android. Status colors retain their meaning. */
+:root {
+  --customer-brand: #087568;
+  --customer-brand-deep: #07594f;
+  --customer-ink: #163c3a;
+  --customer-muted: #526863;
+  --customer-border: #cbd8d3;
+  --customer-soft: #e9f1ed;
+  --customer-surface: #f9fbfa;
+}
+.consumer-app { --c-accent: var(--customer-brand); }
+.consumer-redesign { --accent: var(--customer-brand); --ink: var(--customer-ink); --muted: var(--customer-muted); --line: var(--customer-border); }
+/* Shared customer typography and interaction rules for Next.js and Android. */
+.test-mode-notice{display:inline-flex;align-items:center;background:#fff4d8;color:#65440d;border:1px solid #d8bb76;border-radius:999px;padding:6px 12px;margin:0 0 20px;font-size:.875rem;font-weight:650;line-height:1.5}
+.device-credit-summary{background:#07594f;color:#fff;border-radius:18px;padding:24px;min-width:0;display:flex;flex-direction:column;gap:16px}
+.device-credit-heading{display:flex;align-items:start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.device-credit-summary .device-credit-heading h2{font-size:1rem;color:#fff;margin:0;font-weight:600}
+.device-credit-heading>span{font-size:.8125rem;color:#d6f5e9}
+.device-credit-amount{font-size:clamp(1.75rem,4vw,2.75rem);letter-spacing:-.04em;line-height:1.2;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.device-credit-summary p{color:#d6f5e9;font-size:.875rem;margin:0}
+.device-credit-footer{display:flex;align-items:center;gap:12px;justify-content:space-between;margin-top:auto;padding-top:16px;border-top:1px solid #4c8b7f;font-size:.8125rem;color:#d6f5e9;flex-wrap:wrap}
+.device-credit-footer button{border:1px solid #a7d1c1;border-radius:8px;background:#fff;color:#07594f;padding:10px 14px;min-height:44px;font-size:.875rem;font-weight:650}
+.copy-reference{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding-block:8px;overflow-wrap:anywhere}
+.copy-reference>span:first-child{flex:1 1 200px;min-width:0}.copy-reference>span[role=status]:empty{display:none}.selectable-reference{user-select:all}
+.customer-error{background:#fff1ef;color:#852e29;border:1px solid #d8a19b;border-radius:12px;padding:16px;margin-block:12px}.customer-error p{margin:0 0 10px}.customer-error details{margin-top:12px}
+.consumer-app,.consumer-redesign{font-size:16px;line-height:1.55}
+:is(.consumer-app,.consumer-redesign) :is(button,input,select,summary,a){touch-action:manipulation}
+:is(.consumer-app,.consumer-redesign) :is(button,input,select,summary){min-height:44px}
+:is(.consumer-app,.consumer-redesign) :is(input,select,textarea){max-width:100%;font-size:1rem;scroll-margin-block:100px}
+:is(.consumer-app,.consumer-redesign) :focus-visible{outline:3px solid #087568;outline-offset:3px}
+:is(.consumer-app,.consumer-redesign) .device-credit-summary :focus-visible{outline-color:#fff}
+:is(.consumer-app,.consumer-redesign) :is(.panel,.consumer-card,.review-row,.section-title,.quote-total,.list-row,.credit-summary-grid>div){min-width:0;overflow-wrap:anywhere}
+:is(.consumer-app,.consumer-redesign) :is(.small,.muted,small,.info-disclosure,.review-row,.check-row,.status-pill,.payment-disclosure){font-size:.875rem}
+:is(.consumer-app,.consumer-redesign) .status-pill{line-height:1.4;padding:5px 10px;white-space:normal}
+:is(.consumer-app,.consumer-redesign) .info-disclosure summary{cursor:pointer;font-weight:600;padding-block:10px;font-size:.875rem}
+:is(.consumer-app,.consumer-redesign) .mobile-finance{gap:16px}
+:is(.consumer-app,.consumer-redesign) .mobile-finance .panel{padding:24px}
+:is(.consumer-app,.consumer-redesign) .mobile-finance :is(button,label,.review-row,.info-disclosure,.payment-disclosure){font-size:.875rem}
+:is(.consumer-app,.consumer-redesign) .mobile-finance :is(input:not([type=checkbox]),select){font-size:1rem;min-height:48px;height:auto;width:100%;min-width:0}
+:is(.consumer-app,.consumer-redesign) .mobile-finance .form-panel{max-width:680px;margin:0;width:100%}
+:is(.consumer-app,.consumer-redesign) .mobile-finance .credit-summary{max-width:680px;margin:0;width:100%}
+:is(.consumer-app,.consumer-redesign) .mobile-finance .credit-summary-grid{gap:16px;margin-block:12px}
+:is(.consumer-app,.consumer-redesign) .mobile-finance .credit-score{font-size:1.75rem}
+:is(.consumer-app,.consumer-redesign) .mobile-finance .credit-limit{font-size:1.5rem}
+:is(.consumer-app,.consumer-redesign) .mobile-finance .loan-stepper{justify-content:flex-start;gap:22px;padding-block:4px;font-size:.875rem}
+:is(.consumer-app,.consumer-redesign) .mobile-finance .pending-summary{background:#fff5e6;color:#6b4715;border:1px solid #cfad78;border-radius:12px;padding:14px 18px;order:2}
+:is(.consumer-app,.consumer-redesign) .pending-summary p{margin:4px 0}
+:is(.consumer-app,.consumer-redesign) .mobile-finance .quote-summary{padding:12px 18px}
+:is(.consumer-app,.consumer-redesign) .review-row{display:flex;justify-content:space-between;gap:16px}
+:is(.consumer-app,.consumer-redesign) .review-row strong{text-align:right;font-variant-numeric:tabular-nums}
+:is(.consumer-app,.consumer-redesign) .check-row{min-height:48px;align-items:center}
+:is(.consumer-app,.consumer-redesign) input[type=checkbox]{min-height:22px;min-width:22px;width:22px;height:22px;flex-shrink:0;accent-color:#087568}
+:is(.consumer-app,.consumer-redesign) .energy-token-card{border:1px solid #a2c7b7;background:#f0f9f4;border-radius:12px;padding:18px;color:#173e34}
+:is(.consumer-app,.consumer-redesign) .energy-token-value{letter-spacing:.1em;font-size:clamp(1rem,4vw,1.4rem);font-weight:700}
+:is(.consumer-app,.consumer-redesign) .measured-consumption h3{font-size:1.125rem}
+:is(.consumer-app,.consumer-redesign) .measured-consumption dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(145px,1fr));gap:16px}
+:is(.consumer-app,.consumer-redesign) .measured-consumption dl>div{display:block;border:0;padding:0;font-size:.875rem}
+:is(.consumer-app,.consumer-redesign) .measured-consumption dd{font-size:1.25rem;margin:4px 0;color:#173e34}
+:is(.consumer-app,.consumer-redesign) .reading-updated{font-size:.875rem;color:#526863}
+:is(.consumer-app,.consumer-redesign) .measured-day-chart{padding:0;list-style:none;display:grid;gap:8px}
+:is(.consumer-app,.consumer-redesign) .measured-day-chart li{display:grid;grid-template-columns:6rem minmax(20px,1fr) minmax(5rem,auto);gap:8px;font-size:.8125rem;align-items:center}
+:is(.consumer-app,.consumer-redesign) .measured-day-chart meter{width:100%}
+:is(.consumer-app,.consumer-redesign) .measured-day-chart meter[hidden]{display:block;visibility:hidden}
+.consumer-app .consumer-heading{margin-bottom:18px}.consumer-app .consumer-heading>div>p:last-child{display:none}.consumer-app .consumer-eyebrow{display:none}
+.consumer-app .consumer-main{max-width:1280px;margin-inline:auto}.consumer-app .consumer-selection{margin-bottom:20px}.consumer-app .consumer-meter-select{max-width:100%}.consumer-app .consumer-meter-select select{font-size:1rem;max-width:100%;min-width:0}
+.consumer-app .consumer-overview{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr)}
+.consumer-app .home-loan-summary{display:flex;flex-direction:column;gap:12px;align-items:flex-start}.consumer-app .home-loan-summary>strong{font-size:clamp(1.75rem,3vw,2.25rem);line-height:1.2;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.consumer-app .home-loan-summary p{margin:0;font-size:.875rem}.consumer-app .home-loan-summary a{margin-top:auto}
+.consumer-app :is(.consumer-primary-link,.consumer-secondary,.consumer-form>button,.consumer-form label,.consumer-form>p,.consumer-form>small,.consumer-meter-card strong,.consumer-meter-card small,.consumer-activity-row strong,.consumer-activity-row b,.consumer-activity-row small,.consumer-quick-actions strong,.consumer-quick-actions small,.consumer-alert,.account-summary p,.account-security>p,.account-security>a){font-size:.875rem}
+.consumer-app .consumer-card h2{font-size:1.125rem}.consumer-app .consumer-quick-actions>a{padding:18px;min-width:0}.consumer-app .consumer-quick-actions small{display:none}.consumer-app .consumer-activity-row b{white-space:normal;overflow-wrap:anywhere;text-align:right}.consumer-app .consumer-activity-row>span:nth-child(2){flex:1}.consumer-app .consumer-activity-row>svg{flex-shrink:0}
+.consumer-app .consumer-bottom-nav a{min-height:44px;font-size:.75rem}.consumer-app .consumer-refresh{min-width:44px}.consumer-app .consumer-footer{font-size:.8125rem}.consumer-app .consumer-footer>span{font-size:.8125rem}
+.consumer-redesign .topbar{position:relative}.consumer-redesign .content{padding-bottom:calc(100px + env(safe-area-inset-bottom))}.consumer-redesign .finance-workspace[hidden]{display:none}.consumer-redesign .finance-toolbar{display:none}.consumer-redesign .home-actions{margin-block:16px}.consumer-redesign .connection-note{display:none}.consumer-redesign .page-heading>p{display:none}
+@media(max-width:767px){.consumer-app .consumer-main{padding:20px 16px 110px}.consumer-app .consumer-overview{grid-template-columns:1fr}.consumer-app .consumer-heading h1{font-size:1.6rem}.consumer-app .consumer-heading{align-items:center}.consumer-app .consumer-quick-actions{grid-template-columns:1fr}.consumer-app .consumer-card{padding:20px}.consumer-app .consumer-meter-card{flex-wrap:wrap}.consumer-app .consumer-loan-overview strong{overflow-wrap:anywhere}}
+@media(max-width:420px){:is(.consumer-app,.consumer-redesign) .mobile-finance .panel{padding:18px}:is(.consumer-app,.consumer-redesign) .section-title{flex-wrap:wrap;gap:10px}:is(.consumer-app,.consumer-redesign) .review-row{gap:12px}:is(.consumer-app,.consumer-redesign) .credit-summary-grid{grid-template-columns:1fr 1fr}.device-credit-summary{padding:20px}.consumer-app .consumer-activity-row>b{max-width:40%}}
+@media(max-height:500px) and (max-width:767px){:is(.consumer-app,.consumer-redesign) :is(.consumer-bottom-nav,.bottom-nav){position:static}:is(.consumer-app,.consumer-redesign) :is(.consumer-main,.content){padding-bottom:24px}}
+@media(prefers-reduced-motion:reduce){:is(.consumer-app,.consumer-redesign) *{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+.consumer-redesign .topbar-page{display:none}.consumer-redesign .page-heading .eyebrow{display:none}.consumer-redesign .page-heading{margin-block:4px 16px}.consumer-redesign .selected-meter{padding:14px}.consumer-redesign .mobile-finance .home-actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0}.consumer-redesign .mobile-finance .action-tile{min-height:56px;padding:14px;display:block;text-align:center;font-weight:650;background:#087568;color:#fff;border:0}.consumer-redesign .review-row>strong{font-size:.875rem}.consumer-redesign .review-row>span{color:#526863}
+:is(.consumer-app,.consumer-redesign) .mobile-finance .pending-summary{order:0}
+
+/* Primary actions share a solid brand color on every customer destination. */
+.consumer-redesign .bottom-nav button[aria-current=page] { background: var(--customer-soft); color: var(--customer-brand); }
+.consumer-redesign .segmented-control button[aria-pressed=true] { background: white; color: var(--customer-brand); }
+.consumer-redesign button.danger { background: #a63840; color: white; }
+.consumer-redesign .loan-stepper li.current { color: var(--customer-brand); }
+.consumer-redesign .loan-stepper li.current>span { background: var(--customer-soft); border-color: var(--customer-brand); }
+.consumer-redesign .loan-stepper li.done>span,.consumer-redesign .loan-stepper li.done::after { background: var(--customer-brand); border-color: var(--customer-brand); }
+
+.consumer-redesign .brand-lockup img { filter: hue-rotate(-45deg) saturate(.8); }

@@ -1,0 +1,14 @@
+{
+  "widths": [
+    320,
+    390
+  ],
+  "checks": [
+    "Long financial amounts",
+    "52-digit historical meter number",
+    "23 receipts with next/reset pagination",
+    "Keyboard-sized viewport with long amount and visible focused input",
+    "No horizontal overflow or browser runtime errors"
+  ],
+  "errors": []
+}

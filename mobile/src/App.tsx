@@ -12,6 +12,8 @@ import { Access } from "./Access.tsx";
 import { ProfileEditor } from "./Profile.tsx";
 import { AllocationLedgers } from "../../frontend/src/components/allocation-ledgers.tsx";
 import { meterReadEnvironment } from "../../frontend/src/lib/sandbox-presentation.ts";
+import { DeviceCreditSummary } from "../../frontend/src/components/device-credit-summary.tsx";
+import { TestModeNotice } from "../../frontend/src/components/customer-feedback.tsx";
 import { MeasuredConsumptionPanel } from "../../frontend/src/components/measured-consumption-panel.tsx";
 import { measuredConsumptionPath, parseMeasuredConsumption, sameUsageScope, type MeasuredConsumption, type UsageDays } from "../../frontend/src/lib/measured-consumption.ts";
 import { DeliveryPanel } from "./Delivery.tsx";
@@ -27,7 +29,7 @@ import { ApiError, SessionExpired, SessionManager, TransportError, type Consumer
 import { AndroidSecureStore } from "./auth/secure-store.ts";
 import { dateTime, energy, ugx } from "./format.ts";
 import { CreditSummary } from "./CreditSummary.tsx";
-import { PageHeading, MeterSummary, CloudEnergyCard, EmptyState, MenuRow } from "./ConsumerUI.tsx";
+import { PageHeading, MeterSummary, EmptyState, MenuRow } from "./ConsumerUI.tsx";
 
 const session = new SessionManager(API_BASE_URL, new AndroidSecureStore());
 type Tab = ConsumerTab | "activity" | "consumption" | "apply";
@@ -388,18 +390,15 @@ export default function App() {
       <button className="avatar-button" aria-label="Your account" onClick={() => navigate("account")}>{account?.first_name?.charAt(0) || "U"}</button>
     </div></header>
     <main className="content" id="main-content">
+      {sandbox.enabled && <TestModeNotice />}
       {offline && <div className="offline" role="status">Connection interrupted. Some values may be out of date. <button className="text-button" onClick={refresh}>Retry</button></div>}
       {meterNotice && <p className="tag" role="status">{meterNotice}</p>}
       {tab === "dashboard" && <>
         <PageHeading eyebrow="YOUR ENERGY, SIMPLIFIED" title={`Hello, ${account?.first_name || "there"}`} text="Everything you need to keep going." />
         <MeterSummary meter={meter} onChange={() => navigate("meters")} />
         <StateLine data={meters} offline={offline} />
-        {meter ? <><CloudEnergyCard value={allocation.value?.available_kwh} pending={allocation.value?.pending_kwh} loading={allocation.loading} onDetails={() => navigate("meters")} />
+        {meter ? <><DeviceCreditSummary data={meterUsage} loading={measured.loading} error={measured.error || (offline ? "Offline" : null)} onDetails={() => navigate("meters")} />
           <StateLine data={allocation} offline={offline} /></> : <EmptyState icon="meter" title="Start with your meter" text="Link your meter number to get started." action="Add your meter" onAction={() => { navigate("meters"); setShowAddMeter(true); }} />}
-        <div className="home-actions">
-          <button className="action-tile" onClick={() => navigate("apply")}><span className="action-symbol"><Icon name="loan" /></span><strong>Apply for Loan</strong><span>Electricity when you need it</span><Icon name="arrow" /></button>
-          <button className="action-tile" onClick={() => navigate("purchase")}><span className="action-symbol"><Icon name="bolt" /></span><strong>Buy Units</strong><span>Top up your cloud energy</span><Icon name="arrow" /></button>
-        </div>
         {!capabilitiesReady ? <section className="panel"><h2>Credit overview</h2><p className="muted">Refresh to load your account capabilities.</p></section> : sandbox.enabled ? null : <CreditSummary session={session} meterId={meter?.id ?? null} revision={creditRevision} onExpired={expire} onLoans={() => navigate("loans")} demo={false} />}
 
       </>}
@@ -416,17 +415,15 @@ export default function App() {
         </button>)}
         {meter && <><Panel title={meter.label || "Meter details"}>
           <p className="meter-number muted">{meter.meter_number}</p><StateLine data={allocation} offline={offline} />
-          <div className="detail-grid"><div><span>Cloud energy available</span><strong>{energy(allocation.value?.available_kwh)}</strong></div><div><span>Reserved energy</span><strong>{energy(allocation.value?.pending_kwh)}</strong></div><div><span>{allocation.value?.contact_source === "SIMULATOR" ? "Simulator remaining credit" : "Physical meter balance"}</span><strong>{allocation.value?.meter_reported_remaining_wh == null ? "Unavailable" : `${allocation.value.meter_reported_remaining_wh} Wh`}</strong></div></div>
-          {(allocation.value?.contact_source === "AC_LAB" || meterUsage?.device_bound || (usageEnvironment !== "CORE" && measured.error)) &&
-            <MeasuredConsumptionPanel compact data={meterUsage} loading={measured.loading} error={measured.error} days={usageDays} onDays={setUsageDays} onRefresh={() => void loadSelected(meter)} />}
+          <MeasuredConsumptionPanel compact data={meterUsage} loading={measured.loading} error={measured.error} days={usageDays} onDays={setUsageDays} onRefresh={() => void loadSelected(meter)} />
           <div className="button-pair"><button onClick={() => navigate("purchase")}>Buy Units</button><button className="secondary" onClick={() => navigate("consumption")}>View usage</button></div>
-          <details className="info-disclosure"><summary>Meter information</summary><p>Cloud allocations are separate from electricity applied to the physical meter.</p>
+          <details className="info-disclosure"><summary>Cloud allocation details</summary><p>Cloud allocations are separate from credit saved on the device.</p><div className="detail-grid"><div><span>Available</span><strong>{energy(allocation.value?.available_kwh)}</strong></div><div><span>Reserved</span><strong>{energy(allocation.value?.pending_kwh)}</strong></div></div>
             {meter.ownership_provenance === "SELF_DECLARED" && <p>Linked using the number you provided. Ownership has not been checked with the utility.</p>}
             <p>Last contact: {dateTime(allocation.value?.last_meter_contact)}.</p>
             <p>Recorded application: {allocation.value?.contact_source === "UNAVAILABLE" ? "Unavailable" : energy(allocation.value?.confirmed_kwh)}.</p>
             {allocation.value?.contact_source === "SIMULATOR" && <p>Contact and delivery readings are simulated.</p>}
           </details>
-        </Panel>{account && <AllocationLedgers client={session} owner={account.id} meterId={meter.id} />}{sandbox.provider === "MTN_SANDBOX" && <p role="status">{sandbox.labEnabled ? "SANDBOX AC lab redemption is configured. Credit is saved after acknowledgement from the matching commissioned device." : "AC lab redemption is disabled on the server. Your cloud allocation is retained; physical credit and relay output are not implied."}</p>}<details className="info-disclosure panel"><summary>Delivery history & loading</summary><DeliveryPanel key={meter.id} session={session} meter={meter} allocation={allocation.value} onReserved={() => void loadSelected(meter)} /></details></>}
+        </Panel>{account && <AllocationLedgers client={session} owner={account.id} meterId={meter.id} />}<details className="info-disclosure panel"><summary>Delivery history & loading</summary><DeliveryPanel key={meter.id} session={session} meter={meter} allocation={allocation.value} onReserved={() => void loadSelected(meter)} /></details></>}
       </>}
 
       {tab === "consumption" && <>
@@ -444,7 +441,7 @@ export default function App() {
       </>}
 
       {(tab === "loans" || tab === "apply" || tab === "purchase") && <>
-        <PageHeading title={tab !== "purchase" ? "Loans" : "Buy Units"} text={tab !== "purchase" ? "Apply for electricity credit or manage your repayments." : "Choose an amount and review your electricity purchase."} />
+        <PageHeading title={tab !== "purchase" ? "Loans" : "Buy Units"} text={tab !== "purchase" ? "Check your borrowing options and manage repayments." : "Choose an amount and review your electricity purchase."} />
         <MeterSummary meter={meter} onChange={() => navigate("meters")} />
         {capabilitiesReady && !sandbox.enabled && (tab === "loans" || tab === "apply") && <>
           <LoanQuote session={session} meters={meters.value} selectedMeter={selectedMeter} />
@@ -463,15 +460,10 @@ export default function App() {
           view={financeView} onNavigate={navigateFinance} refreshVersion={creditRevision}
           mutationsAvailable={capabilitiesReady && !offline} onError={financeError} registerBackHandler={registerFinanceBack} />
       </section>}
-      {tab === "dashboard" && <>
-        <section className="panel menu-card"><MenuRow icon="loan" title="My loans & repayments" text="Check your balance, due date and loan history" onClick={() => navigate("loans")} />
-          <MenuRow icon="activity" title="Activity & receipts" text="Review payments and account updates" onClick={() => navigate("activity")} /></section>
-        <div className="connection-note"><Icon name="meter" /><div><strong>{allocation.value?.contact_source === "SIMULATOR" ? "Simulator readings available" : allocation.value?.contact_source === "AC_LAB" ? `AC lab · ${allocation.value.contact_status?.toLowerCase()}` : allocation.value?.last_meter_contact ? "Stored meter readings" : "Hardware contact unavailable"}</strong><p>{allocation.value?.last_meter_contact ? `Last contact ${dateTime(allocation.value.last_meter_contact)}` : "Live balance and usage will appear after hardware connection."}</p></div><button className="text-button" onClick={() => navigate("consumption")}>Usage</button></div>
-      </>}
       {tab === "activity" && <>
         <button className="text-button" onClick={() => navigate("dashboard")}><Icon name="back" />Home</button>
 
-        <Activity session={session} />
+        <details className="panel info-disclosure" open={!sandbox.enabled}><summary>Earlier receipts & account updates</summary><Activity session={session} /></details>
       </>}
       {tab === "account" && <>
         <PageHeading title="Account" text="Your details, preferences and security." />
@@ -481,7 +473,7 @@ export default function App() {
           <MenuRow icon="meter" title="My meters" text="Manage and select your meter" onClick={() => navigate("meters")} />
           <MenuRow icon="activity" title="Activity & receipts" text="Payment records and notifications" onClick={() => navigate("activity")} /></section>
         {showProfile && <ProfileEditor session={session} onExpired={expire} />}
-        <details className="panel info-disclosure"><summary>Help & information</summary><h3>Where is my credit score?</h3><p>Open Credit overview on Home to view the stored assessment. You do not need to fill in a loan questionnaire.</p><h3>Where are my units?</h3><p>Cloud energy shows your allocation. Physical meter balance requires a hardware connection.</p><h3>What if a payment is pending?</h3><p>Check its receipt in Loans or Buy Units before starting another payment.</p></details>
+        <details className="panel info-disclosure"><summary>Help & information</summary><h3>Where is my credit score?</h3><p>Open Apply for Loan to see your eligibility and borrowing limit.</p><h3>Where are my units?</h3><p>My Meter shows the last reported device credit. A confirmed payment and a ready token do not yet mean credit is saved on the device.</p><h3>What if a payment is pending?</h3><p>Check its receipt in Loans or Buy Units before starting another payment.</p></details>
         <button className="logout-button" onClick={() => void logout()}><Icon name="logout" />Log out</button>
         <p className="muted small centered">Offline logout clears this device. Server revocation needs a connection.</p>
       </>}

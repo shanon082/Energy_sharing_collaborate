@@ -36,34 +36,38 @@ export function MeasuredConsumptionPanel({ data, loading, error, onRefresh, comp
   const authorized = relay?.authorized && freshness === 'RECENT' && !sensorFault && !error &&
     (!relay.expires_at || Date.parse(relay.expires_at) > now);
   return <section className="measured-consumption" aria-label="Physical meter consumption">
-    <h3>Physical meter consumption</h3>
+    <h3>Device readings</h3>
     {!compact && data?.device_bound !== false && <label>Usage period (UTC) <select value={days} onChange={event => onDays(Number(event.currentTarget.value) as UsageDays)}>
       <option value={1}>Today</option><option value={7}>7 calendar days</option><option value={30}>30 calendar days</option>
     </select></label>}
     {error && <p role="alert">Could not refresh measured consumption. {onRefresh && <button type="button" onClick={onRefresh}>Retry</button>}</p>}
+    {!loading && !data && !error && <p role="status">No device readings available.</p>}
     {loading && !data && <p role="status">Loading measured consumption…</p>}
-    {data && !data.device_bound && <p role="status">No physical meter is bound to this meter in {data.scope.environment}.</p>}
+    {data && !data.device_bound && <p role="status">No device is linked to this meter yet.</p>}
     {data?.device_bound && <p role="status">{sensorFault ? 'Sensor unavailable.' : !sample ? 'No measured readings yet.' :
-      freshness === 'STALE' ? 'Stored readings are stale.' : 'Recent PZEM reading.'}{sensorFault && freshness === 'STALE' ? ' Fault report is stale.' : ''}
+      freshness === 'STALE' ? 'Offline or delayed · showing the last reading.' : 'Recent device reading.'}{sensorFault && freshness === 'STALE' ? ' Fault report is stale.' : ''}
       {error && sample ? ' Showing the last stored reading.' : ''}</p>}
     {data?.device_bound && <>
       <dl className="detail-grid">
-        <div><dt>{freshness === 'STALE' || error ? 'Last stored power' : 'Current power'}</dt><dd>{display(allowDisplay ? sample?.power_w : null, 'W')}</dd></div>
-        <div><dt>Voltage</dt><dd>{display(allowDisplay ? sample?.voltage_v : null, 'V')}</dd></div>
-        <div><dt>Current</dt><dd>{display(allowDisplay ? sample?.current_a : null, 'A')}</dd></div>
-        <div><dt>PZEM cumulative counter</dt><dd>{display(allowDisplay ? sample?.cumulative_kwh : null, 'kWh')}</dd></div>
-        <div><dt>Latest observed interval</dt><dd>{display(data.latest_interval?.consumption_kwh, 'kWh')}</dd></div>
-        <div><dt>Last reported remaining credit</dt><dd>{display(sample?.remaining_credit_kwh, 'kWh')}</dd></div>
+        <div><dt>Remaining device credit</dt><dd>{display(sample?.remaining_credit_kwh, 'kWh')}</dd></div>
+        <div><dt>{freshness === 'STALE' || error ? 'Last reported power' : 'Measured power'}</dt><dd>{display(allowDisplay ? sample?.power_w : null, 'W')}</dd></div>
+        <div><dt>Latest measured interval</dt><dd>{display(data.latest_interval?.consumption_kwh, 'kWh')}</dd></div>
       </dl>
       {data.latest_interval && data.latest_interval.classification !== 'MEASURED' &&
         <p>Interval coverage: {reasons[data.latest_interval.classification]}.</p>}
-      <p>Last measurement {date(sample?.measured_at)} · Received {date(sample?.received_at)}</p>
-      <p>Last reported relay command {sample?.output_command ?? 'Unknown'} · {relay?.offline_allowed ? 'Offline operation permitted' : `Online permission ${authorized ? 'authorized' : 'unavailable or inhibited'}`} · Physical contact unknown</p>
-      {relay && relay.state !== 'NONE' && <p>Authorization {relay.state.toLowerCase()} · {relay.restart_policy?.toLowerCase() ?? 'Unknown'} restart · {relay.mode === 'PERSISTENT' ? 'Persistent commissioning' : `Expires ${date(relay.expires_at)}`}</p>}
+      <p className="reading-updated">Last update: {date(sample?.measured_at ?? sample?.received_at)}</p>
+      {freshness === 'STALE' && relay?.offline_allowed && <p>Configured offline operation can continue with saved credit. Readings update when the meter reconnects.</p>}
+      <details className="info-disclosure"><summary>Reading details</summary><dl className="detail-grid">
+        <div><dt>Voltage</dt><dd>{display(allowDisplay ? sample?.voltage_v : null, 'V')}</dd></div>
+        <div><dt>Current</dt><dd>{display(allowDisplay ? sample?.current_a : null, 'A')}</dd></div>
+        <div><dt>Device cumulative counter</dt><dd>{display(allowDisplay ? sample?.cumulative_kwh : null, 'kWh')}</dd></div>
+      </dl><p>Measured {date(sample?.measured_at)} · Received {date(sample?.received_at)}</p>
+      <p>Last relay command: {sample?.output_command ?? 'Unknown'}. Physical relay contact is unconfirmed.</p>
+      <p>{relay?.offline_allowed ? 'Offline operation permitted.' : `Online permission ${authorized ? 'available' : 'unavailable'}.`}</p></details>
       {!compact && <>
-        <p>Measured energy in covered intervals <strong>{display(period?.measured_kwh, 'kWh')}</strong></p>
+        <p>Measured consumption <strong>{display(period?.measured_kwh, 'kWh')}</strong></p>
         <p>{period?.coverage === 'UNAVAILABLE' ? 'No covered intervals in this period.' :
-          period?.coverage === 'PARTIAL' ? 'Partial coverage. Missing intervals are excluded.' : 'Complete coverage.'}</p>
+          period?.coverage === 'PARTIAL' ? 'Partial coverage · missing readings are excluded, not estimated.' : 'Complete coverage.'}</p>
         {period?.unallocated_kwh != null && <p>{period.unallocated_kwh} kWh observed across {period.unallocated_interval_count} interval(s) with a time gap or boundary, excluded from chart totals.</p>}
         <ol className="measured-day-chart" aria-label="Daily measured kWh in UTC">
           {daily.map(day => <li key={day.date}>

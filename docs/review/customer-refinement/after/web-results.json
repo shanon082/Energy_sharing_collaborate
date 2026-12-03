@@ -1,0 +1,11 @@
+{
+  "scope": "Synthetic local fixture only",
+  "results": [
+    "Seven customer screens at 320, 390, 834 and 1440 pixels; visible test indicator and no horizontal overflow.",
+    "UGX purchase, EUR disclosure, consent, duplicate-click protection, expired recovery, one token after two test authorizations, token/reference copy.",
+    "Eligible and ineligible loan; principal, interest, fee, total, due date and consent; partial and full repayment.",
+    "Offline reading timestamps, long exact credit, missing measurements remain unavailable, stalled summary ends loading.",
+    "Historical EUR remains EUR; activity filters; logout clears auth cookie."
+  ],
+  "runtimeErrors": []
+}

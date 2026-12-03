@@ -1,3 +1,5 @@
+Latest customer-interface build: [version 1.2.1-customer, verified APK and review evidence](../docs/review/customer-refinement/README.md). Local build only; deployment and phone installation are not verified.
+
 Latest checkout recovery build: [CHECKOUT_BUILD.md](CHECKOUT_BUILD.md). Earlier build reports remain historical.
 
 # EnergyFlex consumer Android app

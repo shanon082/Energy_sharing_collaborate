@@ -120,7 +120,7 @@ test('Next.js and Android present the same pending, settled and failed server re
     assert.doesNotMatch(wait, /Sandbox payment verified|simulating phone authorization|seconds/);
     const done = render({ ...props, surface, pending: false, payments: [{ ...pending, status: 'SETTLED', billed: '2.00', residual: '0', allocated_kwh: '2.00', settled_at: pending.next_check_at }] });
     assert.match(done, /Payment completed/); assert.match(done, /EUR/);
-    assert.match(done, /SANDBOX\/GPAWA_PZEM_V2/);
+    assert.doesNotMatch(done, /GPAWA_PZEM_V2/); // Internal protocol stays out of Home.
     const failed = render({ ...props, surface, pending: false, payments: [{ ...pending, status: 'FAILED' }] });
     assert.match(failed, /Payment failed/); assert.doesNotMatch(failed, /Sandbox payment verified/);
     const repay = render({ ...props, surface, pending: false, payments: [{ ...pending, purpose: 'LOAN_REPAYMENT', status: 'SETTLED', applied: '2.00', excess: '0' }] });
@@ -241,7 +241,7 @@ test('UGX home overview excludes legacy EUR activity while accurate history rema
 
 test('missing provider capability explains UGX repayment denial without a false same-currency mismatch',()=>{
  for(const surface of ['web','mobile']){
-  const html=render({...props,surface,view:'home',currency:'UGX',environment:'UGX_DEMO',paymentCurrency:'UGX',paymentEnvironment:'UGX_DEMO',
+  const html=render({...props,surface,view:'loans',currency:'UGX',environment:'UGX_DEMO',paymentCurrency:'UGX',paymentEnvironment:'UGX_DEMO',
    pending:false,payments:[],capabilities:{...props.capabilities,repayments:false,repaymentMessage:'Sandbox payments unavailable: MTN credentials missing.'},
    loans:[{id:'synthetic-ugx-loan',meter_id:7,currency:'UGX',environment:'UGX_DEMO',status:'DISBURSED',principal:'10000',total_due:'10500',outstanding:'6500',
     repayment_available:true,repayment_message:'',terms:{policy:{id:'DEMO-UGX-ACLAB-v1'}},reason:'Approved test loan',due_at:pending.initiated_at,closed_at:null,allocation_id:null,allocated_kwh:null}]});
@@ -286,7 +286,7 @@ test('web and Android distinguish pending, unknown, failed and settled receipts'
       const html = show({...pending, reconciliation_error:code});
       assert.match(html, /Confirmation delayed/);
       assert.doesNotMatch(html, />Payment failed\./);
-      assert.match(html, /not a provider-declared payment failure/);
+      assert.match(html, /Copy support details/); assert.match(html, new RegExp(code));
     }
     const expired = {...pending, checkout:{expired:true, message:'Request timed out; payment confirmation is still being checked.'}};
     assert.match(show(expired), /Confirmation delayed/);

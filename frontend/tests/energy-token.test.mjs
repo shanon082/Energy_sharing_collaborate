@@ -29,5 +29,5 @@ test("AC lab acknowledgement parses separately from software bench evidence", as
   const row = { ...token("123456789012345"), state: "APPLIED", application_environment: "AC_LAB" };
   assert.equal(parseEnergyTokens({ tokens: [row] })[0].application_environment, "AC_LAB");
   assert.match(tokenLoadingLabel(row), /Credit saved on AC lab device/);
-  assert.match(tokenLoadingLabel(row), /load feedback unknown/);
+  assert.match(tokenLoadingLabel(row), /physical relay contact unconfirmed/);
 });
