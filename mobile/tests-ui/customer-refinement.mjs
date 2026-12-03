@@ -1,5 +1,6 @@
 // Browser-only integration checks. All APIs are intercepted; nothing reaches Django.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {measuredReading} from '../../frontend/tests/fixtures/measured-reading.mjs';
 import { randomUUID, createHash } from 'node:crypto';
 import { mkdir } from 'node:fs/promises';
@@ -111,6 +112,11 @@ async function scenario(name, run, initial = {}) {
         total_due: input.purpose === 'LOAN' ? String(amount + interest) : '0', due_at:new Date(Date.now()+604800000).toISOString(), assessment: assessment(input.meter_id), pricing: { inputs_hash: 'b'.repeat(64), inputs: { version: 'SYNTHETIC-BILLING-v1', month: '2026-10', scope: 'OWNER_MONTH', vat_rate: '0', tariff: { id: 1, code: 'SYNTHETIC', name: 'Mock configured tariff' }, monthly_purchased_kwh: '0' }, breakdown: { energy_cost: String(amount), service_charge: '0', subtotal: String(amount), vat: '0', total: String(amount), lifeline_applied: false } } };
       const q = { id: randomUUID(), terms_hash: createHash('sha256').update(JSON.stringify(terms)).digest('hex'), terms,
         expires_at: new Date(Date.now() + (s.expiredQuote ? -1000 : 900000)).toISOString() };
+      if(s.tariffParity){
+        const fixture=JSON.parse(readFileSync(new URL('../../docs/review/tariff-parity/backend-quotes.json',import.meta.url)));
+        const row=fixture.rows.find(row=>row.amount===input.amount);
+        q.terms={...row[input.purpose==='LOAN'?'loan':'purchase'],owner_id:user.id,meter_id:input.meter_id,policy};
+      }
       quotes.set(q.id, q);
       if (s.delayQuote) await new Promise(resolve => setTimeout(resolve, s.delayQuote));
       return reply(route, q, 201);
@@ -199,10 +205,28 @@ try {
   await page.setViewportSize({width:390,height:844});await tab('Loans');await page.getByRole('button',{name:'Apply for Loan',exact:true}).first().click();await layout('apply');
   await tab('Account');await page.getByRole('button',{name:/Activity & receipts/}).click();await layout('activity');
   await tab('Buy Units');await page.setViewportSize({width:390,height:380});await page.getByLabel('Amount (UGX)',{exact:true}).focus();await layout('keyboard');
-  if(!before){await page.getByLabel('Amount (UGX)',{exact:true}).fill('10000');await review(page).click();await page.getByRole('heading',{name:'Review your purchase'}).waitFor();await layout('keyboard-review');}
+  if(!before){
+await page.getByLabel('Amount (UGX)',{exact:true}).fill('10000');await review(page).click();await page.getByRole('heading',{name:'Review your purchase'}).waitFor();await layout('keyboard-review');}
   await tab('Account');await page.getByRole('button',{name:'Log out',exact:true}).click();await page.getByRole('heading',{name:'Your power. Your possibilities.'}).waitFor();
  });
  if(!before){
+ await scenario('tariff-parity',async({page,tab,layout})=>{
+  const fixture=JSON.parse(readFileSync(new URL('../../docs/review/tariff-parity/backend-quotes.json',import.meta.url)));
+  for(const row of fixture.rows){
+   for(const purpose of ['PURCHASE','LOAN']){
+    await tab(purpose==='PURCHASE'?'Buy Units':'Loans');
+    if(purpose==='LOAN')await page.getByRole('button',{name:'Apply for Loan',exact:true}).first().click();
+    if(await page.getByRole('button',{name:'Edit amount',exact:true}).count())await page.getByRole('button',{name:'Edit amount',exact:true}).click();
+    await page.getByLabel('Amount (UGX)',{exact:true}).fill(row.amount);await review(page).click();
+    await page.getByRole('heading',{name:purpose==='PURCHASE'?'Review your purchase':'Review loan terms'}).waitFor();
+    const terms=row[purpose==='PURCHASE'?'purchase':'loan'];
+    assert.match(await page.locator('.quote-summary').innerText(),new RegExp(terms.energy_kwh.replace('.','\\.')+' kWh'));
+    await page.getByText('Pricing details',{exact:true}).click();
+    for(const value of [terms.pricing.breakdown.energy_cost,terms.pricing.breakdown.service_charge,terms.pricing.breakdown.vat,terms.pricing.breakdown.total])assert.ok((await page.locator('.tariff-details').innerText()).includes('UGX '+value));
+    await layout(purpose+'-'+row.amount);
+   }
+  }
+ },{tariffParity:true});
  await scenario('loan-partial-full-repayment',async({page,s,calls,tab,layout})=>{
   await page.getByRole('button',{name:/^Apply for Loan/}).first().click();await page.getByLabel('Amount (UGX)',{exact:true}).fill('10000');await review(page).click();
   await page.getByRole('heading',{name:'Review loan terms'}).waitFor();assert.match(await page.locator('.quote-summary').innerText(),/Due date/);await layout('terms');

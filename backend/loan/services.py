@@ -345,6 +345,13 @@ def create_loan_application(
         raise LoanOperationError(str(exc)) from exc
 
     tariff = get_active_domestic_tariff()
+    from utils.billing import validate_tariff_schedule, TariffConfigurationError
+    try:
+        if tariff is None:
+            raise TariffConfigurationError("No effective active domestic tariff.")
+        validate_tariff_schedule(tariff)
+    except TariffConfigurationError as exc:
+        raise LoanOperationError(f"Admin tariff unavailable: {exc}") from exc
     access = resolve_user_loan_access(user)
     credit_score = access["credit_score"]
     max_eligible = access["max_eligible_amount"]
@@ -475,10 +482,14 @@ def disburse_loan(user, loan_id=None, *, channel: str = "WEB", meter_no: str | N
         if loan.tariff:
             # Use the tariff stored on the loan, matching its quote even if a
             # newer tariff became active before disbursement.
-            calculated_units, _ = calculate_units_from_payment(
-                Decimal(str(loan.amount_approved)), user, tariff=loan.tariff,
-                apply_deductions=False,
-            )
+            from utils.billing import TariffConfigurationError
+            try:
+                calculated_units, _ = calculate_units_from_payment(
+                    Decimal(str(loan.amount_approved)), user, tariff=loan.tariff,
+                    apply_deductions=False, strict=True,
+                )
+            except TariffConfigurationError as exc:
+                raise LoanOperationError(f"Admin tariff unavailable: {exc}") from exc
             units_to_disburse = quantize_source_kwh(calculated_units)
         else:
             units_to_disburse = quantize_source_kwh(Decimal(loan.amount_approved) / Decimal("500"))

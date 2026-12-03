@@ -48,6 +48,12 @@ class VerifiedSettlementTests(TransactionTestCase):
         self.client.force_authenticate(user=self.owner)
 
     def purchase_intent(self, amount="10000.00"):
+        # Financial test fixtures must provide the admin schedule required for new purchases.
+        from utils.billing import get_active_domestic_tariff
+        if get_active_domestic_tariff() is None:
+            tariff = ElectricityTariff.objects.create(tariff_code="VERIFIED-FIXTURE", tariff_name="Synthetic configured tariff",
+                tariff_type="DOMESTIC", voltage_level="LV", service_charge=Decimal("3360"))
+            TariffBlock.objects.create(tariff=tariff, block_order=1, min_units=0, max_units=None, rate_per_unit=Decimal("756.20"))
         reference = uuid.uuid4()
         purchase = Transaction.objects.create(
             wallet=self.account_wallet, amount=Decimal(amount),
@@ -88,6 +94,37 @@ class VerifiedSettlementTests(TransactionTestCase):
         }
         result.update(changes)
         return result
+
+    def test_missing_admin_tariff_does_not_allocate_fallback_energy(self):
+        intent = self.purchase_intent()
+        ElectricityTariff.objects.update(is_active=False)
+        with self.assertRaises(PaymentSettlementError):
+            settle_from_provider_evidence(intent.pk, self.evidence(intent))
+        intent.refresh_from_db()
+        self.assertEqual(intent.status, PaymentIntent.PENDING)
+        self.assertFalse(EnergyAllocation.objects.filter(purchase_intent=intent).exists())
+
+    def test_core_purchase_uses_admin_vat_and_records_exact_receipt(self):
+        tariff = ElectricityTariff.objects.create(
+            pk=(ElectricityTariff.objects.order_by("-pk").values_list("pk", flat=True).first() or 0) + 1,
+            tariff_code="VAT-CORE", tariff_name="Synthetic VAT fixture",
+            tariff_type="DOMESTIC", voltage_level="LV", service_charge=0, vat_percent="20.00",
+        )
+        TariffBlock.objects.create(
+            pk=(TariffBlock.objects.order_by("-pk").values_list("pk", flat=True).first() or 0) + 1,
+            tariff=tariff, block_order=1, min_units=0, max_units=None, rate_per_unit="1000.00")
+        from loan.tariff_utils import activate_tariff
+        activate_tariff(tariff)
+        intent = self.purchase_intent("10000.00")
+        _, applied = settle_from_provider_evidence(intent.pk, self.evidence(intent))
+        self.assertTrue(applied)
+        intent.refresh_from_db()
+        self.assertEqual(intent.purchase_calculation["vat_rate"], "0.20")
+        self.assertEqual(Decimal(intent.purchase_calculation["units_kwh"]), Decimal("8.33"))
+        self.assertEqual(Decimal(intent.purchase_calculation["vat_ugx"]), Decimal("1666.00"))
+        self.assertEqual(intent.purchase_billed_ugx, Decimal("9996.00"))
+        self.assertEqual(intent.purchase_residual_ugx, Decimal("4.00"))
+        self.assertEqual(EnergyAllocation.objects.get(purchase_intent=intent).amount_kwh, Decimal("8.33"))
 
     def test_pending_or_failed_provider_status_never_credits_energy_or_reduces_debt(self):
         purchase = self.purchase_intent()
@@ -132,6 +169,11 @@ class VerifiedSettlementTests(TransactionTestCase):
             tariff=tariff, block_name="First", block_order=1, min_units=0,
             max_units=15, rate_per_unit=Decimal("250.00"),
         )
+        TariffBlock.objects.create(pk=(TariffBlock.objects.order_by("-pk").values_list("pk", flat=True).first() or 0) + 1,
+            tariff=tariff, block_name="Remaining", block_order=2,
+            min_units=16, max_units=None, rate_per_unit=Decimal("756.20"))
+        from loan.tariff_utils import activate_tariff
+        activate_tariff(tariff)
         intent = self.purchase_intent("5000.00")
         _, applied = settle_from_provider_evidence(intent.pk, self.evidence(intent))
         self.assertTrue(applied)

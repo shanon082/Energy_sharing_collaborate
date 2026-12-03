@@ -276,9 +276,14 @@ class MobilePurchaseQuoteView(APIView):
         if tariff is None:
             return Response({"code": "TARIFF_POLICY_REQUIRED",
                              "message": "A current domestic tariff is required for a mobile quote."}, status=409)
-        units, bill = calculate_units_from_payment(
-            amount, request.user, tariff=tariff, apply_deductions=False,
-        )
+        from utils.billing import TariffConfigurationError
+        try:
+            units, bill = calculate_units_from_payment(
+                amount, request.user, tariff=tariff, apply_deductions=False, strict=True,
+            )
+        except TariffConfigurationError as exc:
+            return Response({"code": "TARIFF_POLICY_REQUIRED", "message": str(exc)}, status=409)
+
         if units <= 0:
             return Response({"code": "PURCHASE_BELOW_MINIMUM",
                              "minimum_payment_ugx": str(get_minimum_payment_for_units(request.user, tariff))},

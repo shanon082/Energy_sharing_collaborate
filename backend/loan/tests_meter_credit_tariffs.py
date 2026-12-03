@@ -28,10 +28,11 @@ from transactions.tests_demo_payments import DEMO, Fixtures
 class MeterCreditTariffTests(Fixtures, TestCase):
     def setUp(self):
         super().setUp()
-        vat = patch("utils.billing.VAT_RATE", Decimal("0.18")); vat.start(); self.addCleanup(vat.stop)
         self.second = enroll_sandbox_meter(self.owner, "00000005678")[0]
         self.tariff = ElectricityTariff.objects.get(tariff_code="DEMO-FIXTURE")
-        self.tariff.service_charge = Decimal("3360"); self.tariff.save(update_fields=["service_charge"])
+        self.tariff.vat_percent = Decimal("18")
+        self.tariff.service_charge = Decimal("3360")
+        self.tariff.save(update_fields=["service_charge", "vat_percent"])
         self.tariff.blocks.all().delete()
         self.first_band = TariffBlock.objects.create(tariff=self.tariff, block_order=1, min_units=0, max_units=15,
             rate_per_unit="250", is_lifeline_block=True, non_lifeline_rate="756.20")
@@ -159,7 +160,8 @@ class MeterCreditTariffTests(Fixtures, TestCase):
         intent = self.purchase_for(self.meter, "10000")
         original = intent.sandbox_context["terms"]
         self.first_band.rate_per_unit = Decimal("270"); self.first_band.save()
-        with patch("utils.billing.VAT_RATE", Decimal("0.2")): self.settle(intent)
+        self.tariff.vat_percent = Decimal("20"); self.tariff.save(update_fields=["vat_percent"])
+        self.settle(intent)
         intent.refresh_from_db()
         self.assertEqual(intent.sandbox_context["terms"], original)
         self.assertEqual(receipt(intent)["pricing"], original["pricing"])
@@ -211,7 +213,7 @@ class LegacyAssessmentMigrationTests(TransactionTestCase):
         executor = MigrationExecutor(connection)
         other_leaves = [node for node in executor.loader.graph.leaf_nodes() if node[0] != "loan"]
         before = other_leaves + [("loan", "0025_democreditassessment")]
-        after = other_leaves + [("loan", "0027_alter_democreditassessment_scoring_policy_version")]
+        after = other_leaves + [("loan", "0028_tariff_vat_percent")]
         try:
             executor.migrate(before)
             apps = executor.loader.project_state(before).apps

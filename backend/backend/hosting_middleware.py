@@ -59,6 +59,13 @@ class FreeTestingMiddleware:
                 path,
             )
         )
+        # Existing admin metadata only; RBAC remains in the tariff views. No settlement,
+        # seeding, general admin writes or device actions are enabled by this opt-in.
+        tariff_metadata = getattr(settings, "HOSTED_TARIFF_ADMIN_ENABLED", False) is True and (
+            (request.method == "POST" and (path == "/api/v1/admin/tariffs/" or
+                re.fullmatch(r"/api/v1/admin/tariffs/[0-9]+/activate/", path))) or
+            (request.method in {"PUT", "DELETE"} and re.fullmatch(r"/api/v1/admin/tariffs/[0-9]+/", path))
+        )
         auth = path.startswith("/api/v1/auth/")
         account_page = (getattr(settings, "DJANGO_HOSTED_ACCOUNT_PAGES", False)
                         and path in ACCOUNT_PAGE_PATHS and request.method == "POST")
@@ -80,7 +87,7 @@ class FreeTestingMiddleware:
         }
         if request.method != "OPTIONS" and (
                 path.startswith(unavailable_reads)
-                or (request.method not in {"GET", "HEAD"} and not (auth or account_page or local_metadata or sandbox_write or ac_lab_write))):
+                or (request.method not in {"GET", "HEAD"} and not (auth or account_page or local_metadata or sandbox_write or ac_lab_write or tariff_metadata))):
             response = JsonResponse({"code": "TESTING_OPERATION_UNAVAILABLE",
                                  "message": "Financial, delivery and worker-dependent operations are unavailable on this testing host."}, status=503)
             if path.startswith("/api/v1/prototype-device/v1/"):

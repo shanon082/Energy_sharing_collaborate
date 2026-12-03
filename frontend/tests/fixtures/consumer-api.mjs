@@ -19,9 +19,10 @@ const pricing = amount => ({ inputs_hash: 'f'.repeat(64), inputs: { version: 'BR
 const loanId = '11111111-1111-4111-8111-111111111111';
 const dueAt = () => new Date(Date.now()+7*86400000).toISOString();
 const terms = (amount='5000', meter=11, purpose='LOAN') => ({ owner_id: owner, meter_id: meter, policy:purpose==='LOAN'?loanPolicy():policy, ...(mapped?{energy_environment:'SANDBOX'}:{}), purpose, amount, energy_kwh: `${BigInt(amount)/1000n}.${String(BigInt(amount)%1000n/10n).padStart(2,'0')}`, billed: amount, residual: '0', interest: purpose === 'LOAN' ? String(BigInt(amount)*5n/100n) : '0', fee: '0', total_due: purpose === 'LOAN' ? String(BigInt(amount)*105n/100n) : '0', due_at: dueAt(), pricing: pricing(amount), assessment: null });
-let loans, payments, mode, stats, quotes, meters, profile, fulfillments;
+let loans, payments, mode, stats, quotes, meters, profile, fulfillments, tariffs;
 const sum = (rows,key) => rows.reduce((total,row)=> total + BigInt(String(row[key]).split('.')[0]),0n).toString();
 function reset() {
+ tariffs=[{id:1,tariff_code:'VAT-QA',tariff_name:'Synthetic admin tariff',tariff_type:'DOMESTIC',voltage_level:'LV',voltage_value:'240V',service_charge:'0.00',vat_percent:'18.00',is_active:true,effective_date:'2026-01-01',effective_from:'2026-01-01',effective_to:null,blocks:[{block_name:'All units',min_units:0,max_units:null,rate_per_unit:'1000',block_order:1,is_lifeline_block:false,non_lifeline_rate:null}]}];
  mode = { unavailable:false, delay:false, hold:false, empty:false, pendingAssessment:false, rejectSubmit:false, noMeters:false, assessmentError:false, purchaseError:false, featuresDelay:0, confirmPayments:false };
  stats = { requests:[], initiations:0, applications:0, completions:0, providerConfirmations:0, profileUpdates:[] }; fulfillments=new Map();
  quotes = new Map(); meters=initialMeters.map(row=>({...row}));
@@ -84,7 +85,9 @@ const handler=async(req,res)=>{
  }
  const path=url.pathname.replace('/api/v1/','');stats.requests.push(`${req.method} ${path}`); // Never log credentials or bodies.
  if(path==='features/'){if(mode.featuresDelay)await new Promise(resolve=>setTimeout(resolve,mode.featuresDelay));return result(res,200,features);}
- if(path==='auth/get-user-config/'||path==='auth/mobile-account/')return result(res,200,account);
+ if(path==='auth/get-user-config/'||path==='auth/mobile-account/')return result(res,200,mode.adminVat?{...account,user_role:'ADMIN',is_admin:true,is_staff_member:true}:account);
+ if(mode.adminVat&&path==='admin/tariffs/'&&req.method==='GET')return result(res,200,tariffs);
+ if(mode.adminVat&&path==='admin/tariffs/1/'&&req.method==='PUT'){Object.assign(tariffs[0],body);stats.vatUpdates=[...(stats.vatUpdates||[]),body.vat_percent];return result(res,200,tariffs[0]);}
  if(path==='meter/mobile-onboarding/')return result(res,200,{meters:mode.noMeters?[]:meters,sandbox_self_enrollment:true});
  if(path==='auth/mobile-account-details/'){
   if(req.method==='PATCH'){stats.profileUpdates.push(Object.keys(body));Object.assign(profile,body);}
@@ -120,7 +123,14 @@ const handler=async(req,res)=>{
  if(path==='sandbox/loans/'&&req.method==='GET')return mode.loansError?result(res,503,{message:'Fixture loans unavailable.'}):result(res,200,{loans});
  if(path.startsWith('sandbox/loan-recovery/'))return result(res,200,{loan:loans.find(row=>path.includes(row.client_request_id))||null});
  if(path==='sandbox/quotes/'&&req.method==='POST'){
-  const quote={id:randomUUID(),terms_hash:'a'.repeat(64),expires_at:new Date(Date.now()+900000).toISOString(),terms:terms(body.amount,body.meter_id,body.purpose)};quotes.set(quote.id,quote);return result(res,201,quote);
+  const quote={id:randomUUID(),terms_hash:'a'.repeat(64),expires_at:new Date(Date.now()+900000).toISOString(),terms:terms(body.amount,body.meter_id,body.purpose)};
+  if(mode.tariffParity){
+   const fixture=JSON.parse(readFileSync(new URL('../../../docs/review/tariff-parity/backend-quotes.json',import.meta.url)));
+   const row=fixture.rows.find(row=>row.amount===body.amount);
+   if(!row)return result(res,400,{message:'No backend tariff fixture for this amount.'});
+   quote.terms={...row[body.purpose==='LOAN'?'loan':'purchase'],owner_id:owner,meter_id:body.meter_id,policy:body.purpose==='LOAN'?loanPolicy():policy};
+  }
+  quotes.set(quote.id,quote);return result(res,201,quote);
  }
  if(path==='sandbox/loans/'&&req.method==='POST'){
   const existing=loans.find(row=>row.client_request_id===body.client_request_id);if(existing)return result(res,200,{loan:existing});

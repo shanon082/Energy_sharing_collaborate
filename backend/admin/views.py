@@ -2551,7 +2551,11 @@ class TariffActivateView(APIView, RBACMixin):
 
         from loan.tariff_utils import activate_tariff
 
-        activate_tariff(tariff)
+        from loan.tariff_utils import TariffActivationError
+        try:
+            activate_tariff(tariff)
+        except TariffActivationError as exc:
+            return Response({"error": str(exc)}, status=400)
         return Response(
             {
                 "success": True,

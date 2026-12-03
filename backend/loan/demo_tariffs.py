@@ -41,19 +41,10 @@ def pricing_inputs(owner):
     blocks = list(tariff.blocks.order_by("block_order", "pk"))
     if not blocks or not tariff.service_charge.is_finite() or tariff.service_charge < 0:
         unavailable()
-    previous_max = 0
-    seen_orders = set()
-    for index, block in enumerate(blocks):
-        lower = max(0, block.min_units - 1)
-        if (block.block_order in seen_orders or lower != previous_max or not block.rate_per_unit.is_finite() or block.rate_per_unit <= 0
-                or (block.is_lifeline_block and block.non_lifeline_rate is not None and (not block.non_lifeline_rate.is_finite() or block.non_lifeline_rate <= 0))
-                or (block.max_units is not None and block.max_units <= lower)
-                or (block.max_units is None and index != len(blocks) - 1)):
-            unavailable("Tariff unavailable: inconsistent purchase bands.")
-        previous_max = block.max_units
-        seen_orders.add(block.block_order)
-    if previous_max is not None:
-        unavailable("Tariff unavailable: a final open-ended purchase band is required.")
+    try:
+        billing.validate_tariff_schedule(tariff)
+    except billing.TariffConfigurationError as exc:
+        unavailable(f"Tariff unavailable: {exc}")
     # Stable allocation source identity: delivery records and loans are never purchases.
     old = Q(accounting_environment='UGX_DEMO', purchase_intent__provider='LOCAL_DEMO', purchase_intent__currency='UGX')
     authorized = Q(accounting_environment='SANDBOX', purchase_intent__provider='MTN_SANDBOX', purchase_intent__currency='EUR',
@@ -82,7 +73,7 @@ def pricing_inputs(owner):
                 "non_lifeline_rate": str(b.non_lifeline_rate) if b.non_lifeline_rate is not None else None} for b in blocks]},
         "monthly_purchased_kwh": str(purchased), "lifeline_eligible": eligible,
         "lifeline_source": "Existing Profile.lifeline_eligible pilot configuration; not utility verification",
-        "vat_rate": str(billing.VAT_RATE), "rounding": "Energy floored to 0.01 kWh = 10 Wh; billing charges half-even to 0.01 UGX; exact residual retained"}
+        "vat_rate": str(billing.tariff_vat_rate(tariff)), "rounding": "Energy floored to 0.01 kWh = 10 Wh; billing charges half-even to 0.01 UGX; exact residual retained"}
 
 
 class FrozenBlocks(list):

@@ -130,6 +130,10 @@ if '--slow-test-cleanup' in sys.argv:
     connection._nodb_cursor = isolated_nodb_cursor
     print('Isolated test DB creation/cleanup allowance:120s; request/financial query timeouts unchanged', flush=True)
 
+if '--export-tariff-fixtures' in sys.argv:
+    sys.argv.remove('--export-tariff-fixtures')
+    os.environ['TARIFF_FIXTURE_EXPORT'] = str(root.parent / 'docs/review/tariff-parity/backend-quotes.json')
+
 labels = sys.argv[1:] or ['backend.tests_alwaysdata.PrivateEnvironmentTests',
                          'backend.tests_alwaysdata.AccountMailOutboxTests',
                          'accounts.tests_authentication', 'backend.tests_feature_flags']

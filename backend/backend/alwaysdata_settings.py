@@ -18,6 +18,7 @@ os.environ.setdefault("MTN_USE_SIMULATED_PAYMENTS", "false")
 from backend.settings import *  # noqa: F403 -- opt-in Django settings inheritance
 
 ALWAYSDATA_TESTING = True
+HOSTED_TARIFF_ADMIN_ENABLED = parse_feature_bool(os.environ.get("HOSTED_TARIFF_ADMIN_ENABLED", "false"), name="HOSTED_TARIFF_ADMIN_ENABLED")
 ACCOUNT_EMAIL_OUTBOX_ENABLED = True
 BACKGROUND_TASKS_AVAILABLE = False
 SECRET_KEY = required(os.environ, "SECRET_KEY")

@@ -24,7 +24,9 @@ interface TariffBlock {
   id?: number;
   block_name: string;
   min_units: number;
-  max_units?: number;
+  max_units?: number | null;
+  is_lifeline_block?: boolean;
+  non_lifeline_rate?: number | null;
   rate_per_unit: number;
   block_order: number;
 }
@@ -37,8 +39,11 @@ interface Tariff {
   voltage_level: string;
   voltage_value: string;
   service_charge: number;
+  vat_percent: number | string;
   is_active: boolean;
   effective_date: string;
+  effective_from?: string | null;
+  effective_to?: string | null;
   blocks: TariffBlock[];
 }
 
@@ -57,6 +62,7 @@ export default function TariffsModal({ tariff, onSave }: TariffsModalProps) {
     voltage_level: '',
     voltage_value: '',
     service_charge: 0,
+    vat_percent: 18,
     is_active: true,
     effective_date: new Date().toISOString().split('T')[0],  // Default to today
     blocks: [],
@@ -66,7 +72,7 @@ export default function TariffsModal({ tariff, onSave }: TariffsModalProps) {
     const { name, value } = e.target;
     setForm((prev) => ({ 
       ...prev, 
-      [name]: ['service_charge'].includes(name) ? parseFloat(value) || 0 : value 
+      [name]: name === 'service_charge' ? Number(value) : value
     }));
   };
 
@@ -74,8 +80,8 @@ export default function TariffsModal({ tariff, onSave }: TariffsModalProps) {
     const newBlocks = [...form.blocks];
     newBlocks[index] = { 
       ...newBlocks[index], 
-      [name]: ['min_units', 'max_units', 'rate_per_unit', 'block_order'].includes(name) 
-        ? parseFloat(value) || 0 
+      [name]: ['min_units', 'max_units', 'rate_per_unit', 'non_lifeline_rate', 'block_order'].includes(name)
+        ? ((name === 'max_units' || name === 'non_lifeline_rate') && value === '' ? null : Number(value))
         : value 
     };
     setForm((prev) => ({ ...prev, blocks: newBlocks }));
@@ -107,10 +113,20 @@ export default function TariffsModal({ tariff, onSave }: TariffsModalProps) {
       return;
     }
 
+    if (String(form.vat_percent).trim() === '' || !Number.isFinite(Number(form.vat_percent)) || Number(form.vat_percent) < 0 || Number(form.vat_percent) > 100) {
+      toast({ title: 'Error', description: 'VAT must be between 0 and 100%.', variant: 'destructive' });
+      return;
+    }
+
     try {
       const endpoint = form.id ? `admin/tariffs/${form.id}/` : 'admin/tariffs/';
       const method = form.id ? put : post;
-      const res = await method<Tariff>(endpoint, form);
+      const payload = { ...form, vat_percent: Number(form.vat_percent), blocks: form.blocks.map((block, index) => ({
+        ...block, block_order: index + 1, max_units: block.max_units ?? null,
+        is_lifeline_block: block.is_lifeline_block === true,
+        non_lifeline_rate: block.non_lifeline_rate ?? null,
+      })) };
+      const res = await method<Tariff>(endpoint, payload);
       
       if (res.error) {
         throw new Error(getApiErrorMessage(res.error, 'Failed to save tariff'));
@@ -232,36 +248,48 @@ export default function TariffsModal({ tariff, onSave }: TariffsModalProps) {
             </div>
           </div>
 
+          <div className="grid grid-cols-2 gap-4">
+            <div><Label htmlFor="effective_from">Valid from</Label><Input id="effective_from" type="date" value={form.effective_from ?? ''} onChange={e => setForm(old => ({ ...old, effective_from: e.target.value || null }))} /></div>
+            <div><Label htmlFor="effective_to">Valid until (optional)</Label><Input id="effective_to" type="date" value={form.effective_to ?? ''} onChange={e => setForm(old => ({ ...old, effective_to: e.target.value || null }))} /></div>
+          </div>
+          <div><Label htmlFor="vat_percent">VAT (%)</Label><Input id="vat_percent" name="vat_percent" type="number" min="0" max="100" step="0.01" value={form.vat_percent} onChange={handleChange} /></div>
           {/* Blocks section */}
           <div>
             <Label className="text-lg font-semibold">Pricing Blocks</Label>
+            <p className="text-sm text-muted-foreground">Monthly cumulative kWh. Start at 0; each next minimum is the previous maximum + 1. Leave the final maximum blank for unlimited units. Rates and service charge are UGX; VAT is applied by billing.</p>
             {form.blocks.map((block, index) => (
-              <div key={index} className="grid grid-cols-[1fr_1fr_1fr_1fr_auto] gap-3 mt-3 items-center">
+              <div key={index} className="grid grid-cols-2 gap-3 mt-3 items-center rounded border p-3">
                 <Input
                   placeholder="Block Name"
+                  aria-label="Block name"
                   value={block.block_name}
                   onChange={(e) => handleBlockChange(index, 'block_name', e.target.value)}
                 />
                 <Input
                   type="number"
                   placeholder="Min Units"
+                  aria-label="Minimum kWh"
                   value={block.min_units}
                   onChange={(e) => handleBlockChange(index, 'min_units', e.target.value)}
                 />
                 <Input
                   type="number"
                   placeholder="Max Units (optional)"
-                  value={block.max_units || ''}
+                  aria-label="Maximum kWh, blank for unlimited"
+                  value={block.max_units ?? ''}
                   onChange={(e) => handleBlockChange(index, 'max_units', e.target.value)}
                 />
                 <Input
                   type="number"
                   step="0.01"
                   placeholder="Rate per Unit"
+                  aria-label="Rate in UGX per kWh"
                   value={block.rate_per_unit}
                   onChange={(e) => handleBlockChange(index, 'rate_per_unit', e.target.value)}
                 />
-                <Button variant="destructive" size="icon" onClick={() => removeBlock(index)}>
+                <label className="flex items-center gap-2"><input type="checkbox" checked={block.is_lifeline_block === true} onChange={e => setForm(old => ({ ...old, blocks: old.blocks.map((row, i) => i === index ? { ...row, is_lifeline_block: e.target.checked } : row) }))} />Lifeline band</label>
+                {block.is_lifeline_block && <label>Non-lifeline rate (UGX/kWh)<Input type="number" min="0.01" step="0.01" value={block.non_lifeline_rate ?? ''} onChange={e => handleBlockChange(index, 'non_lifeline_rate', e.target.value)} /></label>}
+                <Button aria-label={`Remove pricing band ${index + 1}`} variant="destructive" size="icon" onClick={() => removeBlock(index)}>
                   <Trash2 className="h-4 w-4" />
                 </Button>
               </div>

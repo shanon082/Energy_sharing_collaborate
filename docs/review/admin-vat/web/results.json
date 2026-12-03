@@ -1,0 +1,20 @@
+{
+  "scope": "Actual Next admin form with synthetic API; no hosted edits",
+  "results": [
+    {
+      "width": 390,
+      "savedVAT": "20",
+      "invalidBlocked": true,
+      "persistedOnReload": true,
+      "noHorizontalOverflow": true
+    },
+    {
+      "width": 1440,
+      "savedVAT": "0",
+      "invalidBlocked": true,
+      "persistedOnReload": true,
+      "noHorizontalOverflow": true
+    }
+  ],
+  "errors": []
+}

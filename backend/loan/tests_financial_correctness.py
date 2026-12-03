@@ -64,7 +64,7 @@ class FinancialCorrectnessTests(TransactionTestCase):
         TariffBlock.objects.create(tariff=tariff, block_name="First", block_order=1,
                                    min_units=0, max_units=15, rate_per_unit=Decimal("250.00"))
         TariffBlock.objects.create(tariff=tariff, block_name="Second", block_order=2,
-                                   min_units=16, max_units=80, rate_per_unit=Decimal("756.20"))
+                                   min_units=16, max_units=None, rate_per_unit=Decimal("756.20"))
         return tariff
 
     def test_tariff_boundary_and_paid_energy_floor(self):

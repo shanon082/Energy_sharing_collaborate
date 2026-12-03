@@ -126,9 +126,14 @@ class MobileLoanQuoteView(APIView):
         approved = min(requested, max_eligible)
         rate = Decimal(str(eligibility.data["interest_rate_percent"]))
         tenure = serializer.validated_data["tenure_months"]
-        units, bill = calculate_units_from_payment(
-            approved, request.user, tariff=tariff, apply_deductions=False,
-        )
+        from utils.billing import TariffConfigurationError
+        try:
+            units, bill = calculate_units_from_payment(
+                approved, request.user, tariff=tariff, apply_deductions=False, strict=True,
+            )
+        except TariffConfigurationError as exc:
+            return Response({"code": "TARIFF_POLICY_REQUIRED", "message": str(exc)}, status=409)
+
         interest = money(interest_charge(SimpleNamespace(
             amount_approved=approved, interest_rate=rate, tenure_months=tenure,
         )))

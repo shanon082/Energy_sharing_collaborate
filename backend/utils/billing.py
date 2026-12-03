@@ -9,7 +9,7 @@ Tiered energy blocks (monthly cumulative):
 
 Fixed charges:
   - Service charge: 3,360 UGX/month
-  - VAT: 18% of (energy + service charge)
+  - VAT: admin-configured tariff percentage of (energy + service charge)
 
 Outstanding deductions (loans, pending utility bills) are removed from the payment
 before energy units are calculated.
@@ -27,6 +27,7 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
+# Compatibility for historical calculations without a configured tariff.
 VAT_RATE = Decimal("0.18")
 DEFAULT_SERVICE_CHARGE = Decimal("3360.00")
 FALLBACK_ENERGY_RATE = Decimal("756.20")
@@ -34,6 +35,16 @@ FALLBACK_ENERGY_RATE = Decimal("756.20")
 
 class TariffConfigurationError(ValueError):
     """Strict quote pricing must not use an unconfigured fallback."""
+
+
+def tariff_vat_rate(tariff) -> Decimal:
+    """Configured tariff VAT; the constant is for the legacy no-tariff branch only."""
+    if tariff is None:
+        return VAT_RATE
+    percent = Decimal(str(tariff.vat_percent))
+    if not percent.is_finite() or not Decimal(0) <= percent <= Decimal(100):
+        raise TariffConfigurationError("VAT must be between 0 and 100 percent.")
+    return percent / Decimal(100)
 
 
 @dataclass(frozen=True)
@@ -68,16 +79,36 @@ def get_active_domestic_tariff(on_date: Optional[date] = None):
 
     qs = ElectricityTariff.objects.filter(is_active=True, tariff_type="DOMESTIC")
 
-    versioned = (
-        qs.filter(effective_from__isnull=False, effective_from__lte=on_date)
-        .filter(Q(effective_to__isnull=True) | Q(effective_to__gte=on_date))
-        .order_by("-effective_from")
-        .first()
-    )
-    if versioned:
-        return versioned
+    schedules = list(qs.filter(
+        Q(effective_from__lte=on_date) |
+        Q(effective_from__isnull=True, effective_date__date__lte=on_date)
+    ).filter(Q(effective_to__isnull=True) | Q(effective_to__gte=on_date)))
+    return schedules[0] if len(schedules) == 1 else None
 
-    return qs.order_by("-effective_date").first()
+
+def validate_tariff_schedule(tariff):
+    """Reject incomplete admin schedules; never invent a missing band/rate."""
+    blocks = list(tariff.blocks.order_by("block_order"))
+    service = Decimal(str(tariff.service_charge))
+    if not service.is_finite() or service < 0 or not blocks:
+        raise TariffConfigurationError("A non-negative service charge and pricing bands are required.")
+    previous = 0
+    orders = set()
+    for index, block in enumerate(blocks):
+        lower = max(0, block.min_units - 1)
+        rate = Decimal(str(block.rate_per_unit))
+        non_lifeline = Decimal(str(block.non_lifeline_rate)) if block.non_lifeline_rate is not None else None
+        if (block.min_units < 0 or block.block_order < 0 or block.block_order in orders or
+                lower != previous or not rate.is_finite() or rate <= 0 or
+                (block.max_units is not None and block.max_units <= lower) or
+                (block.max_units is None and index != len(blocks) - 1) or
+                (block.is_lifeline_block and (non_lifeline is None or
+                 not non_lifeline.is_finite() or non_lifeline <= 0))):
+            raise TariffConfigurationError("Bands must be ordered, contiguous, positive-priced and include a non-lifeline rate for lifeline bands.")
+        orders.add(block.block_order)
+        previous = block.max_units
+    if previous is not None:
+        raise TariffConfigurationError("The last pricing band must have no upper limit.")
 
 
 def get_monthly_units_consumed(user, month_date: Optional[date] = None) -> Decimal:
@@ -271,7 +302,7 @@ def calculate_bill_for_units(
 
     service = _service_charge(tariff, user, month_date, context=context)
     subtotal = energy_cost + service
-    vat = (subtotal * (context.vat_rate if context is not None else VAT_RATE)).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
+    vat = (subtotal * (context.vat_rate if context is not None else tariff_vat_rate(tariff))).quantize(Decimal("0.01"), rounding=ROUND_HALF_EVEN)
     total = subtotal + vat
 
     return BillBreakdown(
@@ -300,6 +331,10 @@ def calculate_units_from_payment(
     Deducts outstanding bills/loans first, then finds the maximum kWh whose
   full bill (energy + service + VAT) does not exceed the net payment.
     """
+    if strict:
+        if tariff is None:
+            raise TariffConfigurationError("An effective active admin tariff is required.")
+        validate_tariff_schedule(tariff)
     deductions = outstanding_bills if outstanding_bills is not None else Decimal("0")
     if apply_deductions and outstanding_bills is None:
         deductions = get_outstanding_deductions(user)

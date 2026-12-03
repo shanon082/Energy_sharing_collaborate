@@ -7,6 +7,7 @@ import string
 from django.utils import timezone
 from datetime import timedelta
 from django.core.exceptions import ValidationError
+from django.core.validators import MinValueValidator, MaxValueValidator
 from loan.tenure import loan_due_date
 import logging
 logger = logging.getLogger(__name__)
@@ -74,11 +75,17 @@ class ElectricityTariff(models.Model):
     voltage_level = models.CharField(max_length=50)
     voltage_value = models.CharField(max_length=20, blank=True)
     service_charge = models.DecimalField(max_digits=8, decimal_places=2, default=0)
+    vat_percent = models.DecimalField(max_digits=5, decimal_places=2, default=Decimal("18.00"),
+        validators=[MinValueValidator(Decimal("0")), MaxValueValidator(Decimal("100"))],
+        help_text="VAT percentage applied to energy plus service charge; 0 means no VAT.")
     is_active = models.BooleanField(default=True)
     # Legacy field kept for backwards compat; prefer effective_from/effective_to
     effective_date = models.DateTimeField(default=timezone.now)
     effective_from = models.DateField(null=True, blank=True, help_text="Date from which this tariff applies")
     effective_to = models.DateField(null=True, blank=True, help_text="Last date this tariff applies (null = open-ended)")
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(vat_percent__gte=0, vat_percent__lte=100), name="tariff_vat_percent_range")]
 
     def __str__(self):
         return f"{self.tariff_code} - {self.tariff_name}"

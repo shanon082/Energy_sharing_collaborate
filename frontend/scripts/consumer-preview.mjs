@@ -7,7 +7,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const frontend=fileURLToPath(new URL('../',import.meta.url));
 const repository=fileURLToPath(new URL('../../',import.meta.url));
-await access(join(frontend,'.next/BUILD_ID'));
+const development=process.argv.includes('--dev');
+if(!development)await access(join(frontend,'.next/BUILD_ID'));
 const directory=await mkdtemp(join(tmpdir(),'consumer-preview-'));
 await chmod(directory,0o700);
 const key=join(directory,'key.pem'),cert=join(directory,'cert.pem'),preload=join(directory,'transport.cjs');
@@ -32,7 +33,7 @@ for(let attempt=0;attempt<100;attempt++){
  if(attempt===99){console.error('Synthetic API did not become ready.');await stop(1);}
  await new Promise(resolve=>setTimeout(resolve,200));
 }
-const app=spawn(process.execPath,[join(frontend,'node_modules/next/dist/bin/next'),'start','--hostname','127.0.0.1','--port','3100'],{
+const app=spawn(process.execPath,[join(frontend,'node_modules/next/dist/bin/next'),development?'dev':'start',...(development?['--webpack']:[]),'--hostname','127.0.0.1','--port','3100'],{
  cwd:frontend,stdio:'inherit',env:{...process.env,API_URL:'https://consumer-api.example.test:19443/api/v1',
  NODE_EXTRA_CA_CERTS:cert,NODE_OPTIONS:[process.env.NODE_OPTIONS||'',`--require=${preload}`].join(' ').trim(),NEXT_TELEMETRY_DISABLED:'1'}});
 children.push(app);app.on('error',()=>void stop(1));app.on('exit',code=>{if(!stopping)void stop(code||1);});

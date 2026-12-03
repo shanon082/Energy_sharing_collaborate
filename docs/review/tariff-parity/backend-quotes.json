@@ -1,0 +1,1064 @@
+{
+  "scope": "Synthetic backend quotes; not live tariffs",
+  "rows": [
+    {
+      "amount": "5000",
+      "purchase": {
+        "policy": {
+          "id": "DEMO-UGX-v2",
+          "label": "DEMO TEST POLICY / NO REAL MONEY",
+          "currency": "UGX",
+          "environment": "UGX_DEMO",
+          "minimum": "1000",
+          "starter_limit": "5000",
+          "maximum": "50000",
+          "rate_per_kwh": null,
+          "interest_percent": "5",
+          "fee": "0",
+          "purchase_per_point": "10000",
+          "purchase_score_cap": 10,
+          "score_threshold": 80,
+          "due_days": 7,
+          "quote_minutes": 15,
+          "penalty_percent": "0",
+          "rounding": "Whole UGX requests; interest half-even once to whole UGX; energy floored to 10 Wh; exact remainder/excess retained",
+          "pricing_source": "CONFIGURED_DOMESTIC_TARIFF"
+        },
+        "purpose": "PURCHASE",
+        "owner_id": 14,
+        "meter_id": 7,
+        "amount": "5000",
+        "energy_kwh": "3.50",
+        "billed": "4997.30",
+        "residual": "2.70",
+        "interest": "0.00",
+        "fee": "0.00",
+        "total_due": "0.00",
+        "assessment": null,
+        "pricing": {
+          "inputs": {
+            "version": "DEMO-DOMESTIC-BILLING-v1",
+            "currency": "UGX",
+            "environment": "UGX_DEMO",
+            "scope": "OWNER_MONTH",
+            "month": "2026-12",
+            "tariff": {
+              "id": 9,
+              "code": "DEMO-FIXTURE",
+              "name": "Synthetic payment regression tariff",
+              "type": "DOMESTIC",
+              "service_charge": "3360.00",
+              "effective_from": null,
+              "effective_to": null,
+              "legacy_effective_date": "2026-12-03T10:36:51.102870+00:00",
+              "blocks": [
+                {
+                  "id": 36,
+                  "block_order": 1,
+                  "min_units": 0,
+                  "max_units": 15,
+                  "rate_per_unit": "250.00",
+                  "is_lifeline_block": true,
+                  "non_lifeline_rate": "756.20"
+                },
+                {
+                  "id": 37,
+                  "block_order": 2,
+                  "min_units": 16,
+                  "max_units": 80,
+                  "rate_per_unit": "756.20",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                },
+                {
+                  "id": 38,
+                  "block_order": 3,
+                  "min_units": 81,
+                  "max_units": 150,
+                  "rate_per_unit": "412.00",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                },
+                {
+                  "id": 39,
+                  "block_order": 4,
+                  "min_units": 151,
+                  "max_units": null,
+                  "rate_per_unit": "756.00",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                }
+              ]
+            },
+            "monthly_purchased_kwh": "0",
+            "lifeline_eligible": true,
+            "lifeline_source": "Existing Profile.lifeline_eligible pilot configuration; not utility verification",
+            "vat_rate": "0.18",
+            "rounding": "Energy floored to 0.01 kWh = 10 Wh; billing charges half-even to 0.01 UGX; exact residual retained"
+          },
+          "inputs_hash": "72a647998232bacbb38cead968aa530b3fd7f94764d03842c13012c6a7e2387b",
+          "breakdown": {
+            "energy_units": "3.50",
+            "energy_cost": "875.00",
+            "service_charge": "3360.00",
+            "subtotal": "4235.00",
+            "vat": "762.30",
+            "total": "4997.30",
+            "lifeline_applied": true,
+            "amount_deducted": "0.00",
+            "net_payment": "5000.00"
+          }
+        }
+      },
+      "loan": {
+        "policy": {
+          "id": "DEMO-UGX-v2",
+          "label": "DEMO TEST POLICY / NO REAL MONEY",
+          "currency": "UGX",
+          "environment": "UGX_DEMO",
+          "minimum": "1000",
+          "starter_limit": "5000",
+          "maximum": "50000",
+          "rate_per_kwh": null,
+          "interest_percent": "5",
+          "fee": "0",
+          "purchase_per_point": "10000",
+          "purchase_score_cap": 10,
+          "score_threshold": 80,
+          "due_days": 7,
+          "quote_minutes": 15,
+          "penalty_percent": "0",
+          "rounding": "Whole UGX requests; interest half-even once to whole UGX; energy floored to 10 Wh; exact remainder/excess retained",
+          "pricing_source": "CONFIGURED_DOMESTIC_TARIFF"
+        },
+        "purpose": "LOAN",
+        "owner_id": 14,
+        "meter_id": 7,
+        "amount": "5000",
+        "energy_kwh": "3.50",
+        "billed": "4997.30",
+        "residual": "2.70",
+        "interest": "250",
+        "fee": "0",
+        "total_due": "5250",
+        "assessment": {
+          "eligible": true,
+          "reason": "Automatic demo assessment using simulated account information.",
+          "score": 85,
+          "base_score": 85,
+          "profile_score": 85,
+          "starter": false,
+          "assessment_status": "READY",
+          "label": "Demo assessment \u2014 simulated account information",
+          "input_source": "SIMULATED_ACCOUNT_INFORMATION",
+          "provider": "SIMULATED_ACCOUNT_V1",
+          "categories": {
+            "payment_history": "GOOD",
+            "energy_consumption": "MODERATE",
+            "financial_capacity": "STRONG"
+          },
+          "factors": {
+            "payment_history": 92,
+            "energy_consumption": 71,
+            "financial_capacity": 92
+          },
+          "subfactor_scores": {
+            "payment_history": {
+              "on_time_ratio": 95,
+              "arrears_frequency": 90,
+              "disconnection_events": 90
+            },
+            "energy_consumption": {
+              "seasonality": 65,
+              "peak_variation": 70,
+              "usage_stability": 75
+            },
+            "financial_capacity": {
+              "expense_buffer": 90,
+              "income_stability": 95,
+              "repayment_capacity": 90
+            }
+          },
+          "formula": {
+            "rounding": "Existing loan.scoring: round factor weighted means to integer, then round the major weighted mean (half-even).",
+            "subfactors": {
+              "payment_history": {
+                "scores": {
+                  "FAIR": {
+                    "on_time_ratio": 75,
+                    "arrears_frequency": 60,
+                    "disconnection_events": 55
+                  },
+                  "GOOD": {
+                    "on_time_ratio": 95,
+                    "arrears_frequency": 90,
+                    "disconnection_events": 90
+                  },
+                  "POOR": {
+                    "on_time_ratio": 45,
+                    "arrears_frequency": 35,
+                    "disconnection_events": 30
+                  }
+                },
+                "weights": {
+                  "on_time_ratio": 0.5,
+                  "arrears_frequency": 0.3,
+                  "disconnection_events": 0.2
+                }
+              },
+              "energy_consumption": {
+                "scores": {
+                  "STABLE": {
+                    "seasonality": 90,
+                    "peak_variation": 90,
+                    "usage_stability": 95
+                  },
+                  "ERRATIC": {
+                    "seasonality": 35,
+                    "peak_variation": 40,
+                    "usage_stability": 45
+                  },
+                  "MODERATE": {
+                    "seasonality": 65,
+                    "peak_variation": 70,
+                    "usage_stability": 75
+                  }
+                },
+                "weights": {
+                  "seasonality": 0.25,
+                  "peak_variation": 0.35,
+                  "usage_stability": 0.4
+                }
+              },
+              "financial_capacity": {
+                "scores": {
+                  "WEAK": {
+                    "expense_buffer": 40,
+                    "income_stability": 45,
+                    "repayment_capacity": 35
+                  },
+                  "STRONG": {
+                    "expense_buffer": 90,
+                    "income_stability": 95,
+                    "repayment_capacity": 90
+                  },
+                  "AVERAGE": {
+                    "expense_buffer": 70,
+                    "income_stability": 75,
+                    "repayment_capacity": 65
+                  }
+                },
+                "weights": {
+                  "expense_buffer": 0.35,
+                  "income_stability": 0.4,
+                  "repayment_capacity": 0.25
+                }
+              }
+            },
+            "major_weights": {
+              "payment_history": 1,
+              "energy_consumption": 2,
+              "financial_capacity": 3
+            }
+          },
+          "purchase_points": 0,
+          "qualifying_billed_test": "0.000000",
+          "purchase_source_count": 0,
+          "maximum": "37500",
+          "policy_id": "DEMO-UGX-v2",
+          "scoring_policy_version": "DEMO-METER-SCORE-v2",
+          "assessed_at": "2026-12-03T10:36:51.327309+00:00",
+          "evidence_updated_at": "2026-12-03T10:36:51.327715+00:00",
+          "calculated_at": "2026-12-03T10:36:51.500371+00:00",
+          "currency": "UGX",
+          "environment": "UGX_DEMO",
+          "assessment_id": 13,
+          "owner_id": 14,
+          "meter_id": 7,
+          "minimum_score": 80
+        },
+        "pricing": {
+          "inputs": {
+            "version": "DEMO-DOMESTIC-BILLING-v1",
+            "currency": "UGX",
+            "environment": "UGX_DEMO",
+            "scope": "OWNER_MONTH",
+            "month": "2026-12",
+            "tariff": {
+              "id": 9,
+              "code": "DEMO-FIXTURE",
+              "name": "Synthetic payment regression tariff",
+              "type": "DOMESTIC",
+              "service_charge": "3360.00",
+              "effective_from": null,
+              "effective_to": null,
+              "legacy_effective_date": "2026-12-03T10:36:51.102870+00:00",
+              "blocks": [
+                {
+                  "id": 36,
+                  "block_order": 1,
+                  "min_units": 0,
+                  "max_units": 15,
+                  "rate_per_unit": "250.00",
+                  "is_lifeline_block": true,
+                  "non_lifeline_rate": "756.20"
+                },
+                {
+                  "id": 37,
+                  "block_order": 2,
+                  "min_units": 16,
+                  "max_units": 80,
+                  "rate_per_unit": "756.20",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                },
+                {
+                  "id": 38,
+                  "block_order": 3,
+                  "min_units": 81,
+                  "max_units": 150,
+                  "rate_per_unit": "412.00",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                },
+                {
+                  "id": 39,
+                  "block_order": 4,
+                  "min_units": 151,
+                  "max_units": null,
+                  "rate_per_unit": "756.00",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                }
+              ]
+            },
+            "monthly_purchased_kwh": "0",
+            "lifeline_eligible": true,
+            "lifeline_source": "Existing Profile.lifeline_eligible pilot configuration; not utility verification",
+            "vat_rate": "0.18",
+            "rounding": "Energy floored to 0.01 kWh = 10 Wh; billing charges half-even to 0.01 UGX; exact residual retained"
+          },
+          "inputs_hash": "72a647998232bacbb38cead968aa530b3fd7f94764d03842c13012c6a7e2387b",
+          "breakdown": {
+            "energy_units": "3.50",
+            "energy_cost": "875.00",
+            "service_charge": "3360.00",
+            "subtotal": "4235.00",
+            "vat": "762.30",
+            "total": "4997.30",
+            "lifeline_applied": true,
+            "amount_deducted": "0.00",
+            "net_payment": "5000.00"
+          }
+        },
+        "due_at": "2026-12-10T10:36:51.543865+00:00"
+      }
+    },
+    {
+      "amount": "8390",
+      "purchase": {
+        "policy": {
+          "id": "DEMO-UGX-v2",
+          "label": "DEMO TEST POLICY / NO REAL MONEY",
+          "currency": "UGX",
+          "environment": "UGX_DEMO",
+          "minimum": "1000",
+          "starter_limit": "5000",
+          "maximum": "50000",
+          "rate_per_kwh": null,
+          "interest_percent": "5",
+          "fee": "0",
+          "purchase_per_point": "10000",
+          "purchase_score_cap": 10,
+          "score_threshold": 80,
+          "due_days": 7,
+          "quote_minutes": 15,
+          "penalty_percent": "0",
+          "rounding": "Whole UGX requests; interest half-even once to whole UGX; energy floored to 10 Wh; exact remainder/excess retained",
+          "pricing_source": "CONFIGURED_DOMESTIC_TARIFF"
+        },
+        "purpose": "PURCHASE",
+        "owner_id": 14,
+        "meter_id": 7,
+        "amount": "8390",
+        "energy_kwh": "15.00",
+        "billed": "8389.80",
+        "residual": "0.20",
+        "interest": "0.00",
+        "fee": "0.00",
+        "total_due": "0.00",
+        "assessment": null,
+        "pricing": {
+          "inputs": {
+            "version": "DEMO-DOMESTIC-BILLING-v1",
+            "currency": "UGX",
+            "environment": "UGX_DEMO",
+            "scope": "OWNER_MONTH",
+            "month": "2026-12",
+            "tariff": {
+              "id": 9,
+              "code": "DEMO-FIXTURE",
+              "name": "Synthetic payment regression tariff",
+              "type": "DOMESTIC",
+              "service_charge": "3360.00",
+              "effective_from": null,
+              "effective_to": null,
+              "legacy_effective_date": "2026-12-03T10:36:51.102870+00:00",
+              "blocks": [
+                {
+                  "id": 36,
+                  "block_order": 1,
+                  "min_units": 0,
+                  "max_units": 15,
+                  "rate_per_unit": "250.00",
+                  "is_lifeline_block": true,
+                  "non_lifeline_rate": "756.20"
+                },
+                {
+                  "id": 37,
+                  "block_order": 2,
+                  "min_units": 16,
+                  "max_units": 80,
+                  "rate_per_unit": "756.20",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                },
+                {
+                  "id": 38,
+                  "block_order": 3,
+                  "min_units": 81,
+                  "max_units": 150,
+                  "rate_per_unit": "412.00",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                },
+                {
+                  "id": 39,
+                  "block_order": 4,
+                  "min_units": 151,
+                  "max_units": null,
+                  "rate_per_unit": "756.00",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                }
+              ]
+            },
+            "monthly_purchased_kwh": "0",
+            "lifeline_eligible": true,
+            "lifeline_source": "Existing Profile.lifeline_eligible pilot configuration; not utility verification",
+            "vat_rate": "0.18",
+            "rounding": "Energy floored to 0.01 kWh = 10 Wh; billing charges half-even to 0.01 UGX; exact residual retained"
+          },
+          "inputs_hash": "72a647998232bacbb38cead968aa530b3fd7f94764d03842c13012c6a7e2387b",
+          "breakdown": {
+            "energy_units": "15.00",
+            "energy_cost": "3750.00",
+            "service_charge": "3360.00",
+            "subtotal": "7110.00",
+            "vat": "1279.80",
+            "total": "8389.80",
+            "lifeline_applied": true,
+            "amount_deducted": "0.00",
+            "net_payment": "8390.00"
+          }
+        }
+      },
+      "loan": {
+        "policy": {
+          "id": "DEMO-UGX-v2",
+          "label": "DEMO TEST POLICY / NO REAL MONEY",
+          "currency": "UGX",
+          "environment": "UGX_DEMO",
+          "minimum": "1000",
+          "starter_limit": "5000",
+          "maximum": "50000",
+          "rate_per_kwh": null,
+          "interest_percent": "5",
+          "fee": "0",
+          "purchase_per_point": "10000",
+          "purchase_score_cap": 10,
+          "score_threshold": 80,
+          "due_days": 7,
+          "quote_minutes": 15,
+          "penalty_percent": "0",
+          "rounding": "Whole UGX requests; interest half-even once to whole UGX; energy floored to 10 Wh; exact remainder/excess retained",
+          "pricing_source": "CONFIGURED_DOMESTIC_TARIFF"
+        },
+        "purpose": "LOAN",
+        "owner_id": 14,
+        "meter_id": 7,
+        "amount": "8390",
+        "energy_kwh": "15.00",
+        "billed": "8389.80",
+        "residual": "0.20",
+        "interest": "420",
+        "fee": "0",
+        "total_due": "8810",
+        "assessment": {
+          "eligible": true,
+          "reason": "Automatic demo assessment using simulated account information.",
+          "score": 85,
+          "base_score": 85,
+          "profile_score": 85,
+          "starter": false,
+          "assessment_status": "READY",
+          "label": "Demo assessment \u2014 simulated account information",
+          "input_source": "SIMULATED_ACCOUNT_INFORMATION",
+          "provider": "SIMULATED_ACCOUNT_V1",
+          "categories": {
+            "payment_history": "GOOD",
+            "energy_consumption": "MODERATE",
+            "financial_capacity": "STRONG"
+          },
+          "factors": {
+            "payment_history": 92,
+            "energy_consumption": 71,
+            "financial_capacity": 92
+          },
+          "subfactor_scores": {
+            "payment_history": {
+              "on_time_ratio": 95,
+              "arrears_frequency": 90,
+              "disconnection_events": 90
+            },
+            "energy_consumption": {
+              "seasonality": 65,
+              "peak_variation": 70,
+              "usage_stability": 75
+            },
+            "financial_capacity": {
+              "expense_buffer": 90,
+              "income_stability": 95,
+              "repayment_capacity": 90
+            }
+          },
+          "formula": {
+            "rounding": "Existing loan.scoring: round factor weighted means to integer, then round the major weighted mean (half-even).",
+            "subfactors": {
+              "payment_history": {
+                "scores": {
+                  "FAIR": {
+                    "on_time_ratio": 75,
+                    "arrears_frequency": 60,
+                    "disconnection_events": 55
+                  },
+                  "GOOD": {
+                    "on_time_ratio": 95,
+                    "arrears_frequency": 90,
+                    "disconnection_events": 90
+                  },
+                  "POOR": {
+                    "on_time_ratio": 45,
+                    "arrears_frequency": 35,
+                    "disconnection_events": 30
+                  }
+                },
+                "weights": {
+                  "on_time_ratio": 0.5,
+                  "arrears_frequency": 0.3,
+                  "disconnection_events": 0.2
+                }
+              },
+              "energy_consumption": {
+                "scores": {
+                  "STABLE": {
+                    "seasonality": 90,
+                    "peak_variation": 90,
+                    "usage_stability": 95
+                  },
+                  "ERRATIC": {
+                    "seasonality": 35,
+                    "peak_variation": 40,
+                    "usage_stability": 45
+                  },
+                  "MODERATE": {
+                    "seasonality": 65,
+                    "peak_variation": 70,
+                    "usage_stability": 75
+                  }
+                },
+                "weights": {
+                  "seasonality": 0.25,
+                  "peak_variation": 0.35,
+                  "usage_stability": 0.4
+                }
+              },
+              "financial_capacity": {
+                "scores": {
+                  "WEAK": {
+                    "expense_buffer": 40,
+                    "income_stability": 45,
+                    "repayment_capacity": 35
+                  },
+                  "STRONG": {
+                    "expense_buffer": 90,
+                    "income_stability": 95,
+                    "repayment_capacity": 90
+                  },
+                  "AVERAGE": {
+                    "expense_buffer": 70,
+                    "income_stability": 75,
+                    "repayment_capacity": 65
+                  }
+                },
+                "weights": {
+                  "expense_buffer": 0.35,
+                  "income_stability": 0.4,
+                  "repayment_capacity": 0.25
+                }
+              }
+            },
+            "major_weights": {
+              "payment_history": 1,
+              "energy_consumption": 2,
+              "financial_capacity": 3
+            }
+          },
+          "purchase_points": 0,
+          "qualifying_billed_test": "0.000000",
+          "purchase_source_count": 0,
+          "maximum": "37500",
+          "policy_id": "DEMO-UGX-v2",
+          "scoring_policy_version": "DEMO-METER-SCORE-v2",
+          "assessed_at": "2026-12-03T10:36:51.327309+00:00",
+          "evidence_updated_at": "2026-12-03T10:36:51.327715+00:00",
+          "calculated_at": "2026-12-03T10:36:51.672639+00:00",
+          "currency": "UGX",
+          "environment": "UGX_DEMO",
+          "assessment_id": 13,
+          "owner_id": 14,
+          "meter_id": 7,
+          "minimum_score": 80
+        },
+        "pricing": {
+          "inputs": {
+            "version": "DEMO-DOMESTIC-BILLING-v1",
+            "currency": "UGX",
+            "environment": "UGX_DEMO",
+            "scope": "OWNER_MONTH",
+            "month": "2026-12",
+            "tariff": {
+              "id": 9,
+              "code": "DEMO-FIXTURE",
+              "name": "Synthetic payment regression tariff",
+              "type": "DOMESTIC",
+              "service_charge": "3360.00",
+              "effective_from": null,
+              "effective_to": null,
+              "legacy_effective_date": "2026-12-03T10:36:51.102870+00:00",
+              "blocks": [
+                {
+                  "id": 36,
+                  "block_order": 1,
+                  "min_units": 0,
+                  "max_units": 15,
+                  "rate_per_unit": "250.00",
+                  "is_lifeline_block": true,
+                  "non_lifeline_rate": "756.20"
+                },
+                {
+                  "id": 37,
+                  "block_order": 2,
+                  "min_units": 16,
+                  "max_units": 80,
+                  "rate_per_unit": "756.20",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                },
+                {
+                  "id": 38,
+                  "block_order": 3,
+                  "min_units": 81,
+                  "max_units": 150,
+                  "rate_per_unit": "412.00",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                },
+                {
+                  "id": 39,
+                  "block_order": 4,
+                  "min_units": 151,
+                  "max_units": null,
+                  "rate_per_unit": "756.00",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                }
+              ]
+            },
+            "monthly_purchased_kwh": "0",
+            "lifeline_eligible": true,
+            "lifeline_source": "Existing Profile.lifeline_eligible pilot configuration; not utility verification",
+            "vat_rate": "0.18",
+            "rounding": "Energy floored to 0.01 kWh = 10 Wh; billing charges half-even to 0.01 UGX; exact residual retained"
+          },
+          "inputs_hash": "72a647998232bacbb38cead968aa530b3fd7f94764d03842c13012c6a7e2387b",
+          "breakdown": {
+            "energy_units": "15.00",
+            "energy_cost": "3750.00",
+            "service_charge": "3360.00",
+            "subtotal": "7110.00",
+            "vat": "1279.80",
+            "total": "8389.80",
+            "lifeline_applied": true,
+            "amount_deducted": "0.00",
+            "net_payment": "8390.00"
+          }
+        },
+        "due_at": "2026-12-10T10:36:51.717614+00:00"
+      }
+    },
+    {
+      "amount": "10000",
+      "purchase": {
+        "policy": {
+          "id": "DEMO-UGX-v2",
+          "label": "DEMO TEST POLICY / NO REAL MONEY",
+          "currency": "UGX",
+          "environment": "UGX_DEMO",
+          "minimum": "1000",
+          "starter_limit": "5000",
+          "maximum": "50000",
+          "rate_per_kwh": null,
+          "interest_percent": "5",
+          "fee": "0",
+          "purchase_per_point": "10000",
+          "purchase_score_cap": 10,
+          "score_threshold": 80,
+          "due_days": 7,
+          "quote_minutes": 15,
+          "penalty_percent": "0",
+          "rounding": "Whole UGX requests; interest half-even once to whole UGX; energy floored to 10 Wh; exact remainder/excess retained",
+          "pricing_source": "CONFIGURED_DOMESTIC_TARIFF"
+        },
+        "purpose": "PURCHASE",
+        "owner_id": 14,
+        "meter_id": 7,
+        "amount": "10000",
+        "energy_kwh": "16.80",
+        "billed": "9995.97",
+        "residual": "4.03",
+        "interest": "0.00",
+        "fee": "0.00",
+        "total_due": "0.00",
+        "assessment": null,
+        "pricing": {
+          "inputs": {
+            "version": "DEMO-DOMESTIC-BILLING-v1",
+            "currency": "UGX",
+            "environment": "UGX_DEMO",
+            "scope": "OWNER_MONTH",
+            "month": "2026-12",
+            "tariff": {
+              "id": 9,
+              "code": "DEMO-FIXTURE",
+              "name": "Synthetic payment regression tariff",
+              "type": "DOMESTIC",
+              "service_charge": "3360.00",
+              "effective_from": null,
+              "effective_to": null,
+              "legacy_effective_date": "2026-12-03T10:36:51.102870+00:00",
+              "blocks": [
+                {
+                  "id": 36,
+                  "block_order": 1,
+                  "min_units": 0,
+                  "max_units": 15,
+                  "rate_per_unit": "250.00",
+                  "is_lifeline_block": true,
+                  "non_lifeline_rate": "756.20"
+                },
+                {
+                  "id": 37,
+                  "block_order": 2,
+                  "min_units": 16,
+                  "max_units": 80,
+                  "rate_per_unit": "756.20",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                },
+                {
+                  "id": 38,
+                  "block_order": 3,
+                  "min_units": 81,
+                  "max_units": 150,
+                  "rate_per_unit": "412.00",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                },
+                {
+                  "id": 39,
+                  "block_order": 4,
+                  "min_units": 151,
+                  "max_units": null,
+                  "rate_per_unit": "756.00",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                }
+              ]
+            },
+            "monthly_purchased_kwh": "0",
+            "lifeline_eligible": true,
+            "lifeline_source": "Existing Profile.lifeline_eligible pilot configuration; not utility verification",
+            "vat_rate": "0.18",
+            "rounding": "Energy floored to 0.01 kWh = 10 Wh; billing charges half-even to 0.01 UGX; exact residual retained"
+          },
+          "inputs_hash": "72a647998232bacbb38cead968aa530b3fd7f94764d03842c13012c6a7e2387b",
+          "breakdown": {
+            "energy_units": "16.80",
+            "energy_cost": "5111.16",
+            "service_charge": "3360.00",
+            "subtotal": "8471.16",
+            "vat": "1524.81",
+            "total": "9995.97",
+            "lifeline_applied": true,
+            "amount_deducted": "0.00",
+            "net_payment": "10000.00"
+          }
+        }
+      },
+      "loan": {
+        "policy": {
+          "id": "DEMO-UGX-v2",
+          "label": "DEMO TEST POLICY / NO REAL MONEY",
+          "currency": "UGX",
+          "environment": "UGX_DEMO",
+          "minimum": "1000",
+          "starter_limit": "5000",
+          "maximum": "50000",
+          "rate_per_kwh": null,
+          "interest_percent": "5",
+          "fee": "0",
+          "purchase_per_point": "10000",
+          "purchase_score_cap": 10,
+          "score_threshold": 80,
+          "due_days": 7,
+          "quote_minutes": 15,
+          "penalty_percent": "0",
+          "rounding": "Whole UGX requests; interest half-even once to whole UGX; energy floored to 10 Wh; exact remainder/excess retained",
+          "pricing_source": "CONFIGURED_DOMESTIC_TARIFF"
+        },
+        "purpose": "LOAN",
+        "owner_id": 14,
+        "meter_id": 7,
+        "amount": "10000",
+        "energy_kwh": "16.80",
+        "billed": "9995.97",
+        "residual": "4.03",
+        "interest": "500",
+        "fee": "0",
+        "total_due": "10500",
+        "assessment": {
+          "eligible": true,
+          "reason": "Automatic demo assessment using simulated account information.",
+          "score": 85,
+          "base_score": 85,
+          "profile_score": 85,
+          "starter": false,
+          "assessment_status": "READY",
+          "label": "Demo assessment \u2014 simulated account information",
+          "input_source": "SIMULATED_ACCOUNT_INFORMATION",
+          "provider": "SIMULATED_ACCOUNT_V1",
+          "categories": {
+            "payment_history": "GOOD",
+            "energy_consumption": "MODERATE",
+            "financial_capacity": "STRONG"
+          },
+          "factors": {
+            "payment_history": 92,
+            "energy_consumption": 71,
+            "financial_capacity": 92
+          },
+          "subfactor_scores": {
+            "payment_history": {
+              "on_time_ratio": 95,
+              "arrears_frequency": 90,
+              "disconnection_events": 90
+            },
+            "energy_consumption": {
+              "seasonality": 65,
+              "peak_variation": 70,
+              "usage_stability": 75
+            },
+            "financial_capacity": {
+              "expense_buffer": 90,
+              "income_stability": 95,
+              "repayment_capacity": 90
+            }
+          },
+          "formula": {
+            "rounding": "Existing loan.scoring: round factor weighted means to integer, then round the major weighted mean (half-even).",
+            "subfactors": {
+              "payment_history": {
+                "scores": {
+                  "FAIR": {
+                    "on_time_ratio": 75,
+                    "arrears_frequency": 60,
+                    "disconnection_events": 55
+                  },
+                  "GOOD": {
+                    "on_time_ratio": 95,
+                    "arrears_frequency": 90,
+                    "disconnection_events": 90
+                  },
+                  "POOR": {
+                    "on_time_ratio": 45,
+                    "arrears_frequency": 35,
+                    "disconnection_events": 30
+                  }
+                },
+                "weights": {
+                  "on_time_ratio": 0.5,
+                  "arrears_frequency": 0.3,
+                  "disconnection_events": 0.2
+                }
+              },
+              "energy_consumption": {
+                "scores": {
+                  "STABLE": {
+                    "seasonality": 90,
+                    "peak_variation": 90,
+                    "usage_stability": 95
+                  },
+                  "ERRATIC": {
+                    "seasonality": 35,
+                    "peak_variation": 40,
+                    "usage_stability": 45
+                  },
+                  "MODERATE": {
+                    "seasonality": 65,
+                    "peak_variation": 70,
+                    "usage_stability": 75
+                  }
+                },
+                "weights": {
+                  "seasonality": 0.25,
+                  "peak_variation": 0.35,
+                  "usage_stability": 0.4
+                }
+              },
+              "financial_capacity": {
+                "scores": {
+                  "WEAK": {
+                    "expense_buffer": 40,
+                    "income_stability": 45,
+                    "repayment_capacity": 35
+                  },
+                  "STRONG": {
+                    "expense_buffer": 90,
+                    "income_stability": 95,
+                    "repayment_capacity": 90
+                  },
+                  "AVERAGE": {
+                    "expense_buffer": 70,
+                    "income_stability": 75,
+                    "repayment_capacity": 65
+                  }
+                },
+                "weights": {
+                  "expense_buffer": 0.35,
+                  "income_stability": 0.4,
+                  "repayment_capacity": 0.25
+                }
+              }
+            },
+            "major_weights": {
+              "payment_history": 1,
+              "energy_consumption": 2,
+              "financial_capacity": 3
+            }
+          },
+          "purchase_points": 0,
+          "qualifying_billed_test": "0.000000",
+          "purchase_source_count": 0,
+          "maximum": "37500",
+          "policy_id": "DEMO-UGX-v2",
+          "scoring_policy_version": "DEMO-METER-SCORE-v2",
+          "assessed_at": "2026-12-03T10:36:51.327309+00:00",
+          "evidence_updated_at": "2026-12-03T10:36:51.327715+00:00",
+          "calculated_at": "2026-12-03T10:36:51.817645+00:00",
+          "currency": "UGX",
+          "environment": "UGX_DEMO",
+          "assessment_id": 13,
+          "owner_id": 14,
+          "meter_id": 7,
+          "minimum_score": 80
+        },
+        "pricing": {
+          "inputs": {
+            "version": "DEMO-DOMESTIC-BILLING-v1",
+            "currency": "UGX",
+            "environment": "UGX_DEMO",
+            "scope": "OWNER_MONTH",
+            "month": "2026-12",
+            "tariff": {
+              "id": 9,
+              "code": "DEMO-FIXTURE",
+              "name": "Synthetic payment regression tariff",
+              "type": "DOMESTIC",
+              "service_charge": "3360.00",
+              "effective_from": null,
+              "effective_to": null,
+              "legacy_effective_date": "2026-12-03T10:36:51.102870+00:00",
+              "blocks": [
+                {
+                  "id": 36,
+                  "block_order": 1,
+                  "min_units": 0,
+                  "max_units": 15,
+                  "rate_per_unit": "250.00",
+                  "is_lifeline_block": true,
+                  "non_lifeline_rate": "756.20"
+                },
+                {
+                  "id": 37,
+                  "block_order": 2,
+                  "min_units": 16,
+                  "max_units": 80,
+                  "rate_per_unit": "756.20",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                },
+                {
+                  "id": 38,
+                  "block_order": 3,
+                  "min_units": 81,
+                  "max_units": 150,
+                  "rate_per_unit": "412.00",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                },
+                {
+                  "id": 39,
+                  "block_order": 4,
+                  "min_units": 151,
+                  "max_units": null,
+                  "rate_per_unit": "756.00",
+                  "is_lifeline_block": false,
+                  "non_lifeline_rate": null
+                }
+              ]
+            },
+            "monthly_purchased_kwh": "0",
+            "lifeline_eligible": true,
+            "lifeline_source": "Existing Profile.lifeline_eligible pilot configuration; not utility verification",
+            "vat_rate": "0.18",
+            "rounding": "Energy floored to 0.01 kWh = 10 Wh; billing charges half-even to 0.01 UGX; exact residual retained"
+          },
+          "inputs_hash": "72a647998232bacbb38cead968aa530b3fd7f94764d03842c13012c6a7e2387b",
+          "breakdown": {
+            "energy_units": "16.80",
+            "energy_cost": "5111.16",
+            "service_charge": "3360.00",
+            "subtotal": "8471.16",
+            "vat": "1524.81",
+            "total": "9995.97",
+            "lifeline_applied": true,
+            "amount_deducted": "0.00",
+            "net_payment": "10000.00"
+          }
+        },
+        "due_at": "2026-12-10T10:36:51.840543+00:00"
+      }
+    }
+  ]
+}

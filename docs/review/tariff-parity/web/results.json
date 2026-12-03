@@ -1,0 +1,48 @@
+{
+  "scope": "Synthetic Django-exported quotes, displayed by actual Next client; no submissions",
+  "results": [
+    {
+      "purpose": "PURCHASE",
+      "amount": "5000",
+      "energy": "3.50",
+      "billed": "4997.30",
+      "residual": "2.70"
+    },
+    {
+      "purpose": "LOAN",
+      "amount": "5000",
+      "energy": "3.50",
+      "billed": "4997.30",
+      "residual": "2.70"
+    },
+    {
+      "purpose": "PURCHASE",
+      "amount": "8390",
+      "energy": "15.00",
+      "billed": "8389.80",
+      "residual": "0.20"
+    },
+    {
+      "purpose": "LOAN",
+      "amount": "8390",
+      "energy": "15.00",
+      "billed": "8389.80",
+      "residual": "0.20"
+    },
+    {
+      "purpose": "PURCHASE",
+      "amount": "10000",
+      "energy": "16.80",
+      "billed": "9995.97",
+      "residual": "4.03"
+    },
+    {
+      "purpose": "LOAN",
+      "amount": "10000",
+      "energy": "16.80",
+      "billed": "9995.97",
+      "residual": "4.03"
+    }
+  ],
+  "errors": []
+}

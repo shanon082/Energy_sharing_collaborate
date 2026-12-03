@@ -14,6 +14,11 @@ class TariffActivationError(Exception):
 @transaction.atomic
 def activate_tariff(tariff: ElectricityTariff) -> ElectricityTariff:
     """Set `tariff` as the sole active schedule; deactivate all others."""
+    from utils.billing import validate_tariff_schedule, TariffConfigurationError
+    try:
+        validate_tariff_schedule(tariff)
+    except TariffConfigurationError as exc:
+        raise TariffActivationError(str(exc)) from exc
     ElectricityTariff.objects.exclude(pk=tariff.pk).update(is_active=False)
     if not tariff.is_active:
         tariff.is_active = True

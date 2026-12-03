@@ -1,4 +1,7 @@
 from rest_framework import serializers
+from django.db import transaction
+from decimal import Decimal
+from types import SimpleNamespace
 from django.db.utils import OperationalError, ProgrammingError
 from loan.models import ElectricityTariff, LoanApplication, LoanDisbursement, LoanRepayment, TariffBlock, LoanTier
 from loan.tenure import validate_tenure_months
@@ -35,10 +38,8 @@ class TariffBlockSerializer(serializers.ModelSerializer):
         ]
 
     def validate(self, data):
-        if data['min_units'] < 0:
+        if data.get('min_units', 0) < 0:
             raise serializers.ValidationError({"min_units": "Cannot be negative"})
-        if data.get('max_units') is not None and data['max_units'] <= data['min_units']:
-            raise serializers.ValidationError({"max_units": "Must be > min_units"})
         return data
 
 class ElectricityTariffSerializer(serializers.ModelSerializer):
@@ -54,6 +55,7 @@ class ElectricityTariffSerializer(serializers.ModelSerializer):
             "voltage_level",
             "voltage_value",
             "service_charge",
+            "vat_percent",
             "blocks",
             "is_active",
             "effective_date",
@@ -72,8 +74,35 @@ class ElectricityTariffSerializer(serializers.ModelSerializer):
                 validate_can_deactivate(instance)
             except TariffActivationError as exc:
                 raise serializers.ValidationError({"is_active": str(exc)}) from exc
+        start = data.get("effective_from", instance.effective_from if instance else None)
+        end = data.get("effective_to", instance.effective_to if instance else None)
+        if start and end and end < start:
+            raise serializers.ValidationError({"effective_to": "Must not precede the start date."})
+        blocks = data.get("blocks")
+        if blocks is None:
+            blocks = list(instance.blocks.values()) if instance else []
+        if instance:
+            valid_ids = set(instance.blocks.values_list("pk", flat=True))
+            ids = [row["id"] for row in blocks if row.get("id")]
+            if len(ids) != len(set(ids)) or any(pk not in valid_ids for pk in ids):
+                raise serializers.ValidationError({"blocks": "Each block ID must belong to this tariff and appear once."})
+        existing = {row["id"]: row for row in instance.blocks.values()} if instance else {}
+        candidates = [{**existing.get(row.get("id"), {}), **row} for row in blocks]
+        if (not instance and any(row.get("id") for row in blocks)) or any("rate_per_unit" not in row for row in candidates):
+            raise serializers.ValidationError({"blocks": "New bands require a rate and cannot supply an existing ID."})
+        rows = [SimpleNamespace(**{**{"min_units": 0, "max_units": None, "block_order": 0,
+                  "is_lifeline_block": False, "non_lifeline_rate": None}, **row}) for row in candidates]
+        from loan.demo_tariffs import FrozenBlocks
+        from utils.billing import validate_tariff_schedule, TariffConfigurationError
+        try:
+            validate_tariff_schedule(SimpleNamespace(
+                service_charge=data.get("service_charge", instance.service_charge if instance else Decimal(0)),
+                blocks=FrozenBlocks(sorted(rows, key=lambda row: row.block_order))))
+        except TariffConfigurationError as exc:
+            raise serializers.ValidationError({"blocks": str(exc)}) from exc
         return data
 
+    @transaction.atomic
     def create(self, validated_data):
         from loan.tariff_utils import ensure_single_active_on_save
 
@@ -84,6 +113,7 @@ class ElectricityTariffSerializer(serializers.ModelSerializer):
             TariffBlock.objects.create(tariff=tariff, **block_data)
         return tariff
 
+    @transaction.atomic
     def update(self, instance, validated_data):
         from loan.tariff_utils import ensure_single_active_on_save
 
@@ -215,43 +245,16 @@ class LoanApplicationSerializer(serializers.ModelSerializer):
         if not obj.amount_approved or not obj.tariff:
             return None
         
-        amount = float(obj.amount_approved)
-        blocks = obj.tariff.blocks.all().order_by('block_order')
-        breakdown = []
-        remaining_amount = amount
-        
-        for block in blocks:
-            if remaining_amount <= 0:
-                break
-                
-            if block.max_units:
-                block_units_available = block.max_units - block.min_units + 1
-                block_cost = block_units_available * float(block.rate_per_unit)
-                
-                if remaining_amount >= block_cost:
-                    # Full block
-                    units_from_block = block_units_available
-                    cost_from_block = block_cost
-                    remaining_amount -= block_cost
-                else:
-                    # Partial block
-                    units_from_block = remaining_amount / float(block.rate_per_unit)
-                    cost_from_block = remaining_amount
-                    remaining_amount = 0
-            else:
-                # Last block - use all remaining amount
-                units_from_block = remaining_amount / float(block.rate_per_unit)
-                cost_from_block = remaining_amount
-                remaining_amount = 0
-            
-            breakdown.append({
-                'block_name': block.block_name,
-                'units': round(units_from_block, 2),
-                'rate': float(block.rate_per_unit),
-                'cost': round(cost_from_block, 2)
-            })
-        
-        return breakdown
+        from utils.billing import calculate_units_from_payment
+        units, bill = calculate_units_from_payment(Decimal(str(obj.amount_approved)), obj.user,
+            tariff=obj.tariff, apply_deductions=False)
+        # Float conversion is presentation only; all pricing above uses Decimal.
+        return [
+            {"block_name": "Energy charge (average rate)", "block_range": "Purchased units",
+             "units": float(units), "rate": float(bill.energy_cost / units) if units else 0, "cost": float(bill.energy_cost)},
+            {"block_name": "Service charge", "block_range": "Monthly", "units": 0, "rate": 0, "cost": float(bill.service_charge)},
+            {"block_name": "VAT", "block_range": "Energy and service", "units": 0, "rate": 0, "cost": float(bill.vat)},
+        ]
 
     def get_due_date(self, obj):
         return obj.due_date

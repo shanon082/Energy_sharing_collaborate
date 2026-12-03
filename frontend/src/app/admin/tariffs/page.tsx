@@ -47,6 +47,7 @@ interface Tariff {
   voltage_level: string;
   voltage_value: string;
   service_charge: number;
+  vat_percent: number | string;
   is_active: boolean;
   effective_date: string;
   effective_from?: string | null;
@@ -109,6 +110,7 @@ export default function TariffsManagementPage() {
     voltage_level: '',
     voltage_value: '',
     service_charge: 0,
+    vat_percent: 18,
     is_active: true,
     effective_date: new Date().toISOString().split('T')[0],
     blocks: [],
@@ -151,6 +153,7 @@ export default function TariffsManagementPage() {
       voltage_level: useEraTemplate ? 'Low Voltage Single Phase' : '',
       voltage_value: useEraTemplate ? '240V' : '',
       service_charge: useEraTemplate ? 3360 : 0,
+      vat_percent: 18,
       is_active: !hasActive,
       effective_date: today,
       effective_from: useEraTemplate ? '2026-01-01' : today,
@@ -289,6 +292,10 @@ export default function TariffsManagementPage() {
         return;
       }
 
+      if (String(form.vat_percent).trim() === '' || !Number.isFinite(Number(form.vat_percent)) || Number(form.vat_percent) < 0 || Number(form.vat_percent) > 100) {
+        toast({ title: 'Invalid VAT', description: 'Enter a percentage from 0 to 100.', variant: 'destructive' });
+        return;
+      }
       // Prepare the payload exactly like loan-tiers pattern
       const payload = {
         tariff_code: form.tariff_code,
@@ -297,6 +304,7 @@ export default function TariffsManagementPage() {
         voltage_level: form.voltage_level,
         voltage_value: form.voltage_value,
         service_charge: Number(form.service_charge),
+        vat_percent: Number(form.vat_percent),
         is_active: form.is_active,
         effective_date: form.effective_date,
         effective_from: form.effective_from || form.effective_date,
@@ -383,7 +391,7 @@ export default function TariffsManagementPage() {
         <AlertTitle>ERA billing — one active tariff</AlertTitle>
         <AlertDescription>
           Buy Units, loan disbursement, and unit estimates use the single <strong>Active</strong> domestic
-          tariff (tiered blocks + service charge + 18% VAT). Adding or editing tariffs here takes effect
+          tariff (tiered blocks + service charge + the configured VAT percentage). Adding or editing tariffs here takes effect
           system-wide once marked Active; all other schedules are set Inactive automatically.
           {activeTariff ? (
             <> Current active: <strong>{activeTariff.tariff_code}</strong> — {activeTariff.tariff_name}.</>
@@ -432,6 +440,7 @@ export default function TariffsManagementPage() {
                 <TableHead>Name</TableHead>
                 <TableHead>Type</TableHead>
                 <TableHead>Service Charge</TableHead>
+                <TableHead>VAT</TableHead>
                 <TableHead>Blocks</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -444,6 +453,7 @@ export default function TariffsManagementPage() {
                   <TableCell>{tariff.tariff_name}</TableCell>
                   <TableCell>{tariff.tariff_type}</TableCell>
                   <TableCell>{tariff.service_charge.toLocaleString()} UGX</TableCell>
+                  <TableCell>{Number(tariff.vat_percent).toLocaleString()}%</TableCell>
                   <TableCell>
                     <div className="space-y-1">
                       <span className="font-medium">{tariff.blocks?.length || 0} blocks</span>
@@ -470,7 +480,7 @@ export default function TariffsManagementPage() {
                         <Zap className="h-4 w-4 mr-1" /> Activate
                       </Button>
                     )}
-                    <Button variant="ghost" size="sm" onClick={() => openEditModal(tariff)}>
+                    <Button variant="ghost" size="sm" aria-label={`Edit ${tariff.tariff_code}`} onClick={() => openEditModal(tariff)}>
                       <Pencil className="h-4 w-4" />
                     </Button>
                     <Button
@@ -489,7 +499,7 @@ export default function TariffsManagementPage() {
               
               {tariffs.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={7} className="h-48 text-center text-muted-foreground">
+                  <TableCell colSpan={8} className="h-48 text-center text-muted-foreground">
                     No tariffs yet. Click <strong>Import ERA defaults</strong> to load Code 10.1 domestic
                     rates, or create a custom schedule.
                   </TableCell>
@@ -504,19 +514,19 @@ export default function TariffsManagementPage() {
       {/* Modal for Create/Edit*/}
       {modalOpen && (
         <div className="fixed inset-0 bg-black/60 flex items-center justify-center z-50 p-4">
-          <div className="bg-background rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
+          <div role="dialog" aria-modal="true" aria-labelledby="tariff-dialog-title" className="bg-background rounded-xl shadow-2xl w-full max-w-3xl max-h-[90vh] overflow-y-auto">
             <div className="p-6">
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-2xl font-bold">
+                <h2 id="tariff-dialog-title" className="text-2xl font-bold">
                   {selectedTariff?.id ? 'Edit Tariff' : 'Create New Tariff'}
                 </h2>
-                <Button variant="ghost" size="icon" onClick={() => setModalOpen(false)}>
+                <Button variant="ghost" size="icon" aria-label="Close tariff editor" onClick={() => setModalOpen(false)}>
                   <X className="h-5 w-5" />
                 </Button>
               </div>
 
               {/* Basic fields */}
-              <div className="grid grid-cols-2 gap-4 mb-6">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
                 <div>
                   <label className="block text-sm font-medium mb-1.5">Code *</label>
                   <Input
@@ -570,6 +580,11 @@ export default function TariffsManagementPage() {
                   />
                 </div>
                 <div>
+                  <label htmlFor="vat_percent" className="block text-sm font-medium mb-1.5">VAT (%)</label>
+                  <Input id="vat_percent" type="number" min="0" max="100" step="0.01" required value={form.vat_percent} onChange={e => setForm({ ...form, vat_percent: e.target.value })} />
+                  <p className="text-sm text-muted-foreground mt-1">Enter 18 for 18%, or 0 for no VAT. Applied to energy and service charges. Accepted sandbox transactions retain their saved rate.</p>
+                </div>
+                <div>
                   <label className="block text-sm font-medium mb-1.5">Effective from</label>
                   <Input
                     type="date"
@@ -585,7 +600,7 @@ export default function TariffsManagementPage() {
                     onChange={e => setForm({ ...form, effective_to: e.target.value || null })}
                   />
                 </div>
-                <div className="col-span-2 flex items-center">
+                <div className="sm:col-span-2 flex items-center">
                   <label className="flex items-center gap-2 text-sm font-medium">
                     <input
                       type="checkbox"
@@ -615,8 +630,8 @@ export default function TariffsManagementPage() {
                   <div className="space-y-3">
                     {Array.isArray(form.blocks) && form.blocks.map((block, idx) => (
                       <div key={block.id || idx} className="border rounded p-4">
-                        <div className="grid grid-cols-12 gap-3 items-end">
-                          <div className="col-span-3">
+                        <div className="grid grid-cols-2 sm:grid-cols-12 gap-3 items-end">
+                          <div className="col-span-2 sm:col-span-3">
                             <label className="block text-xs mb-1">Block Name</label>
                             <Input
                               placeholder="Block name"
@@ -624,7 +639,7 @@ export default function TariffsManagementPage() {
                               onChange={e => updateBlock(idx, 'block_name', e.target.value)}
                             />
                           </div>
-                          <div className="col-span-2">
+                          <div className="sm:col-span-2">
                             <label className="block text-xs mb-1">Min Units</label>
                             <Input
                               type="number"
@@ -633,7 +648,7 @@ export default function TariffsManagementPage() {
                               onChange={e => updateBlock(idx, 'min_units', Number(e.target.value))}
                             />
                           </div>
-                          <div className="col-span-2">
+                          <div className="sm:col-span-2">
                             <label className="block text-xs mb-1">Max Units</label>
                             <Input
                               type="number"
@@ -642,7 +657,7 @@ export default function TariffsManagementPage() {
                               onChange={e => updateBlock(idx, 'max_units', e.target.value ? Number(e.target.value) : null)}
                             />
                           </div>
-                          <div className="col-span-3">
+                          <div className="col-span-2 sm:col-span-3">
                             <label className="block text-xs mb-1">Rate per Unit</label>
                             <Input
                               type="number"
@@ -652,7 +667,7 @@ export default function TariffsManagementPage() {
                               onChange={e => updateBlock(idx, 'rate_per_unit', Number(e.target.value))}
                             />
                           </div>
-                          <div className="col-span-2">
+                          <div className="sm:col-span-2">
                             <Button 
                               variant="destructive" 
                               size="sm" 

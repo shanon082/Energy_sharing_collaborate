@@ -37,10 +37,9 @@ class Fixtures:
     def setUp(self):
         # Synthetic flat tariff and zero VAT isolate payment regressions. The
         # meter/tariff tests separately exercise actual billing VAT and bands.
-        vat = patch("utils.billing.VAT_RATE", Decimal("0")); vat.start(); self.addCleanup(vat.stop)
         ElectricityTariff.objects.update(is_active=False)
         tariff = ElectricityTariff.objects.create(tariff_code="DEMO-FIXTURE", tariff_name="Synthetic payment regression tariff",
-            tariff_type="DOMESTIC", voltage_level="LV", service_charge=0)
+            tariff_type="DOMESTIC", voltage_level="LV", service_charge=0, vat_percent=0)
         TariffBlock.objects.create(tariff=tariff, block_order=1, min_units=0, max_units=None, rate_per_unit=1000)
         self.owner = User.objects.create_user(email="demo-owner@example.invalid", password="test-only")
         self.other = User.objects.create_user(email="demo-other@example.invalid", password="test-only")

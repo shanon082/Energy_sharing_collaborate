@@ -22,7 +22,7 @@ from mtn_momo.services import MTNMoMoService
 from transactions.models import PaymentIntent, TransactionType, UnitTransaction
 from transactions.services import record_transaction_log
 from utils.billing import (
-    FALLBACK_ENERGY_RATE, VAT_RATE, calculate_units_from_payment,
+    FALLBACK_ENERGY_RATE, tariff_vat_rate, calculate_units_from_payment,
     get_active_domestic_tariff, get_monthly_units_consumed, is_lifeline_eligible,
 )
 from wallet.models import UnitBalance
@@ -136,10 +136,14 @@ def _settle_purchase(intent):
     tariff = get_active_domestic_tariff(month_date)
     prior_units = get_monthly_units_consumed(intent.owner, month_date)
     lifeline_eligible = is_lifeline_eligible(intent.owner)
-    units, bill = calculate_units_from_payment(
-        intent.amount, intent.owner, tariff=tariff, month_date=month_date,
-        apply_deductions=False,
-    )
+    from utils.billing import TariffConfigurationError
+    try:
+        units, bill = calculate_units_from_payment(
+            intent.amount, intent.owner, tariff=tariff, month_date=month_date,
+            apply_deductions=False, strict=True,
+        )
+    except TariffConfigurationError as exc:
+        raise PaymentSettlementError(f"Admin tariff unavailable: {exc}") from exc
     units = quantize_source_kwh(units) if units > 0 else Decimal("0.00")
     billed = bill.total if units > 0 else Decimal("0.00")
     residual = intent.amount - billed
@@ -161,7 +165,7 @@ def _settle_purchase(intent):
             for block in tariff.blocks.order_by("block_order")
         ] if tariff else [],
         "fallback_rate_ugx_per_kwh": str(FALLBACK_ENERGY_RATE),
-        "vat_rate": str(VAT_RATE),
+        "vat_rate": str(tariff_vat_rate(tariff)),
         "prior_monthly_purchases_kwh": str(prior_units),
         "lifeline_eligible": lifeline_eligible,
         "units_kwh": str(units), "energy_cost_ugx": str(bill.energy_cost if units > 0 else Decimal("0.00")),
