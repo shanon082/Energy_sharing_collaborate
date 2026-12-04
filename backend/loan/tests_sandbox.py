@@ -362,7 +362,8 @@ class SandboxAdapterTests(TestCase):
             self.assertEqual(call.kwargs["json"]["amount"], "2.34")
             self.assertEqual(call.kwargs["json"]["currency"], "EUR")
             self.assertFalse(call.kwargs["allow_redirects"])
-            self.assertEqual(call.kwargs["timeout"], (3, 7))
+            self.assertTrue(all(value > 0 for value in call.kwargs["timeout"]))
+            self.assertLessEqual(2 * sum(call.kwargs["timeout"]), 12)  # Auth + operation below the 20s client limit.
 
 
 @override_settings(**SANDBOX)

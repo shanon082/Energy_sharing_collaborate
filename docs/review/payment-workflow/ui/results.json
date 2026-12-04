@@ -1,0 +1,60 @@
+{
+  "complete": true,
+  "scope": "Actual production web + APK web bundle; synthetic APIs; no live account writes or physical-phone test",
+  "results": [
+    {
+      "surface": "web-phone",
+      "width": 390,
+      "scenario": "expired-new-purchase",
+      "passed": true
+    },
+    {
+      "surface": "web-phone",
+      "width": 390,
+      "scenario": "failed-purchase",
+      "passed": true
+    },
+    {
+      "surface": "web-phone",
+      "width": 390,
+      "scenario": "partial-repayment",
+      "passed": true
+    },
+    {
+      "surface": "web-desktop",
+      "width": 1440,
+      "scenario": "expired-new-purchase",
+      "passed": true
+    },
+    {
+      "surface": "web-desktop",
+      "width": 1440,
+      "scenario": "failed-purchase",
+      "passed": true
+    },
+    {
+      "surface": "web-desktop",
+      "width": 1440,
+      "scenario": "partial-repayment",
+      "passed": true
+    },
+    {
+      "surface": "android-bundle",
+      "width": 390,
+      "scenario": "expired-new-purchase",
+      "passed": true
+    },
+    {
+      "surface": "android-bundle",
+      "width": 390,
+      "scenario": "failed-purchase",
+      "passed": true
+    },
+    {
+      "surface": "android-bundle",
+      "width": 390,
+      "scenario": "partial-repayment",
+      "passed": true
+    }
+  ]
+}

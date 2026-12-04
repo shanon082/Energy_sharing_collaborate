@@ -32,7 +32,7 @@ try{
  await wait(()=>[...document.querySelectorAll('button')].some(b=>b.textContent.startsWith('Review terms')&&!b.disabled));
  await shot('buy-units-form');await review().click();
  await page.getByRole('heading',{name:'Review your purchase',exact:true}).waitFor();
- await page.getByLabel('MTN sandbox number').fill('46733123454');
+ await page.getByLabel('Sandbox test scenario').selectOption('46733123454');
  await page.getByRole('checkbox').check();
  await wait(()=>[...document.querySelectorAll('button')].some(b=>b.textContent==='Confirm purchase'&&!b.disabled));
  await shot('buy-units-confirmation');results.push('Owned meter, UGX amount, tariff quote and consent confirmation on actual Buy Units route');
@@ -57,7 +57,7 @@ try{
  await page.getByRole('button',{name:/^Make a repayment|^Pay Loan/}).first().click();
  await page.getByLabel('Repayment amount (UGX)').fill('4000');
  await page.getByRole('button',{name:/^Review repayment/}).click();
- await page.getByLabel('MTN sandbox number').fill('46733123454');
+ await page.getByLabel('Sandbox test scenario').selectOption('46733123454');
  await page.getByRole('checkbox').check();await control({hold:true});
  await page.getByRole('button',{name:'Confirm repayment',exact:true}).click();
  await page.getByRole('complementary',{name:'Pending payment status'}).waitFor();
@@ -71,7 +71,7 @@ try{
  await control({hold:true,confirmPayments:false});await page.goto(base+'/dashboard/buy-units/');await select(11);
  await page.getByRole('textbox',{name:'Amount (UGX)',exact:true}).fill('10000');await review().click();
  await page.getByRole('heading',{name:'Review your purchase',exact:true}).waitFor();
- await page.getByLabel('MTN sandbox number').fill('46733123454');await page.getByRole('checkbox').check();
+ await page.getByLabel('Sandbox test scenario').selectOption('46733123454');await page.getByRole('checkbox').check();
  await page.getByRole('button',{name:'Confirm purchase',exact:true}).dblclick();
  await page.getByRole('complementary',{name:'Pending payment status'}).waitFor();
  state=await control({});assert.equal(state.stats.initiations,2,'Duplicate purchase click created another initiation');

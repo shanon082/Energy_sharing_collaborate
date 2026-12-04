@@ -236,12 +236,12 @@ await page.getByLabel('Amount (UGX)',{exact:true}).fill('10000');await review(pa
   s.settle=true;
   for(const amount of ['3000','7500']){await page.getByRole('button',{name:'Make a repayment',exact:true}).click();
    if(amount==='7500'){await page.getByRole('button',{name:'Pay full balance'}).click();assert.equal(await page.getByLabel('Repayment amount (UGX)').inputValue(),'7500');}else await page.getByLabel('Repayment amount (UGX)').fill(amount);
-   await page.getByRole('button',{name:'Review repayment',exact:true}).click();await layout(`repay-${amount}`);await page.getByLabel('I accept these test repayment terms.').check();await page.getByRole('button',{name:'Confirm repayment',exact:true}).click();
+   await page.getByRole('button',{name:'Review repayment',exact:true}).click();await layout(`repay-${amount}`);await page.getByLabel('I accept these test repayment terms and request a new repayment.').check();await page.getByRole('button',{name:'Confirm repayment',exact:true}).click();
    await page.waitForFunction(expected=>document.querySelector('.loan-balance')?.textContent.includes(expected),amount==='3000'?'7,500':'UGX 0');
   }assert.equal(s.loans[0].status,'COMPLETED');assert.equal(s.balance,'10.00');
  });
  await scenario('ineligible',async({page,calls,layout})=>{await page.getByRole('button',{name:/^Apply for Loan/}).first().click();await page.getByText(/credit score is 41%/).waitFor();assert.equal(await review(page).isDisabled(),true);await layout('restriction');assert.equal(calls.some(c=>c.method==='POST'&&c.path.endsWith('sandbox/loans/')),false);},{score:41});
- await scenario('pending-recovery',async({page,s,tab,calls,layout})=>{await tab('Buy Units');await review(page).click();await page.getByLabel('I accept these test terms.').check();await page.getByRole('button',{name:'Confirm purchase'}).dblclick();await page.getByRole('complementary',{name:'Pending payment status'}).waitFor();
+ await scenario('pending-recovery',async({page,s,tab,calls,layout})=>{await tab('Buy Units');await review(page).click();await page.getByLabel('I accept these test terms.').check();await page.getByRole('button',{name:'Confirm purchase'}).dblclick();await page.getByRole('complementary',{name:'Current checkout'}).waitFor();
   await page.getByLabel('Amount (UGX)',{exact:true}).waitFor();await layout('pending-form');await page.waitForTimeout(5500);assert.equal(s.payments[0].status,'PENDING');assert.equal(calls.filter(c=>c.method==='POST'&&c.path.endsWith('sandbox/payments/')).length,1);
   await tab('Home');await tab('Buy Units');assert.equal(s.payments.length,1);s.settle=true;await page.getByRole('button',{name:'Check payment status'}).click();await page.getByText('Demo payment successful. No real money was deducted.').waitFor();await layout('settled');
  });

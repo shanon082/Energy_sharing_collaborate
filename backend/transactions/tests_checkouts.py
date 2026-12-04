@@ -109,7 +109,7 @@ class CheckoutTests(MTNFixture, TransactionTestCase):
                 adapter.return_value.status.assert_called_once()
             self.assertFalse(effect);self.assertEqual(row.status,'PENDING')
             self.assertEqual(row.reconciliation_error,'STATUS_UNAVAILABLE')
-            self.assertIn('confirmation is still being checked',checkout_info(row)['message'])
+            self.assertEqual(checkout_info(row)['message'],'Checkout expired. Confirmation was not received.')
             # Separate isolated business operation; this loop does not retry a charge.
             PaymentIntent.objects.filter(pk=row.pk).update(status='FAILED')
 

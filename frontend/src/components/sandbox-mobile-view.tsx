@@ -11,6 +11,7 @@ import { TariffDetails } from "./tariff-details";
 import { financeBackAction } from "../lib/finance-navigation";
 import { exactDifference, formatEnergy, formatMoney } from "../lib/sandbox-presentation";
 import { quoteAvailabilityReason } from "../lib/quote-availability";
+import { isActiveCheckout, checkoutExpired, checkoutCountdown } from '../lib/sandbox';
 
 export type ConsumerFinanceView = "home" | "loans" | "apply" | "purchase" | "activity" | "hidden";
 export type FinanceDestination = "loans" | "apply" | "purchase" | "activity" | "meters";
@@ -67,6 +68,9 @@ export default function SandboxMobileView(p: MobileFinanceProps) {
   const validPaymentAmount = p.validPaymentAmount ?? p.validAmount;
   const repaymentAllowed = (loan: TestLoan) => loan.currency === paymentCurrency && loan.environment === paymentEnvironment && loan.repayment_available !== false && p.capabilities.repayments;
   const homePayments = p.payments.filter(row => row.currency === paymentCurrency && row.environment === paymentEnvironment);
+  const latestCheckout = [...homePayments].filter(row => isActiveCheckout(row,p.clock)).sort((a,b)=>Date.parse(b.initiated_at)-Date.parse(a.initiated_at))[0];
+  const expiredPurchase = homePayments.some(row => row.purpose === 'PURCHASE' && row.meter_id === p.selectedMeter?.id && row.status === 'PENDING' && checkoutExpired(row,p.clock) && !row.checkout?.fulfilled_reference);
+  const expiredRepayment = homePayments.some(row => row.purpose === 'LOAN_REPAYMENT' && row.loan_id === p.loanId && row.status === 'PENDING' && checkoutExpired(row,p.clock) && !row.checkout?.fulfilled_reference);
   const repaymentReason = (loan: TestLoan) => {
     if (loan.currency !== paymentCurrency || loan.environment !== paymentEnvironment)
       return loan.repayment_message || `${loan.currency} debt cannot be repaid with ${paymentCurrency} payments. Its original currency and obligation are preserved.`;
@@ -87,7 +91,7 @@ export default function SandboxMobileView(p: MobileFinanceProps) {
   const activeQuote = p.quote?.terms.purpose === p.purpose ? p.quote : null;
   const expired = activeQuote ? Date.parse(activeQuote.expires_at) <= p.clock : false;
   const confirmationReason = reviewReason || (expired ? "This quote expired. Get fresh terms." : !p.accepted ? "Accept the displayed terms to continue." :
-    p.view === 'purchase' && !p.demo && !p.validPhone ? "Enter the MTN sandbox test number (10–15 digits)." : null);
+    p.view === 'purchase' && !p.demo && !p.validPhone ? "Choose a documented sandbox test scenario." : null);
   const repaymentReviewReason = p.busy ? "A request is in progress." : p.offline ? "Reconnect to repay." :
     p.repaymentBlockReason ? p.repaymentBlockReason : p.refreshing ? "Refreshing loan balances…" :
     !p.capabilities.repayments ? p.capabilities.repaymentMessage || p.capabilities.paymentMessage || "Repayments are disabled by the server." :
@@ -95,7 +99,7 @@ export default function SandboxMobileView(p: MobileFinanceProps) {
     !validPaymentAmount(p.repayment) ? "Enter a positive repayment in the displayed currency and precision." :
     p.blocked ? "Account capabilities are unavailable. Refresh to retry." : null;
   const repaymentConfirmationReason = repaymentReviewReason || (!p.repayAccepted ? "Accept the repayment terms to continue." :
-    !p.demo && !p.validPhone ? "Enter the MTN sandbox test number (10–15 digits)." : null);
+    !p.demo && !p.validPhone ? "Choose a documented sandbox test scenario." : null);
   const lastRepayment = (id: string) => p.payments.find(row => row.loan_id === id)?.reference ?? null;
   const showRepayment = !!repaymentContext && !!selectedLoan && repaymentContext.loan === p.loanId &&
     repaymentContext.receipt === lastRepayment(p.loanId);
@@ -134,7 +138,7 @@ export default function SandboxMobileView(p: MobileFinanceProps) {
   const disclosure = p.capabilities.authorizationPolicy
     ? "A separate EUR 1.00 sandbox authorization will be requested. This is not a currency conversion; no real UGX or EUR is collected."
     : "Test mode · No real money is collected.";
-  const phoneField = !p.demo && <label>MTN sandbox number<input inputMode="numeric" autoComplete="off" value={p.phone} onChange={e => p.setPhone(e.target.value)} required /><small className="muted">Use your test number, 10–15 digits. No PIN is needed.</small></label>;
+  const phoneField = !p.demo && <label>Sandbox test scenario<select value={p.phone} onChange={e => p.setPhone(e.target.value)} required><option value="56733123453">Successful payment</option><option value="46733123450">Failed payment</option><option value="46733123451">Rejected payment</option><option value="46733123452">Expired at provider</option><option value="46733123453">Ongoing payment</option><option value="46733123454">Delayed payment</option></select><small className="muted">MTN Sandbox test only. No phone PIN or real payment is required.</small></label>;
   const assessmentCard = <section className="panel credit-summary" aria-label="Credit overview">
     <div className="section-title"><h2>Credit overview</h2>{ready && <span className={`status-pill ${p.assessment?.eligible ? "" : "pending"}`}>{p.assessment?.eligible ? "Eligible" : "Not eligible"}</span>}</div>
     <div className="credit-summary-grid"><div><span className="muted">Credit score</span><strong className="credit-score">{!loaded ? "…" : score ?? "—"}{score != null && <small>%</small>}</strong></div><div><span className="muted">Borrowing limit</span><strong className="credit-limit">{money(p.assessment?.maximum, loanCurrency)}</strong><button type="button" className="text-button" onClick={() => p.navigate("apply")}>View loan options</button></div></div>
@@ -151,11 +155,16 @@ export default function SandboxMobileView(p: MobileFinanceProps) {
     </details>
   </section>;
 
+  const checkoutActions = (row: TestPayment) => <>
+    {row.checkout?.retry_available && p.retryPayment && <div className="checkout-retry"><p>The earlier attempt remains under review. A new sandbox authorization will use the same frozen {money(row.amount, row.currency)} instruction. At most one attempt can fulfill it. No real money is collected.</p>{phoneField}<label className="check-row"><input type="checkbox" checked={retryConsent[row.reference] === true} onChange={event => setRetryConsent(previous => ({...previous, [row.reference]: event.target.checked}))} />I understand and explicitly request another sandbox attempt.</label><button type="button" disabled={p.busy || p.refreshing || p.offline || !(row.purpose === "PURCHASE" ? p.capabilities.purchases : p.capabilities.repayments) || !retryConsent[row.reference]} onClick={() => p.retryPayment?.(row)}>Start a new sandbox attempt</button></div>}
+    {row.status === "PENDING" && <button type="button" className="secondary" disabled={p.busy || p.refreshing || p.offline || (row.provider === "LOCAL_DEMO" && demoCountdown(row, p.clock) !== 0)} onClick={() => p.checkPayment(row)}>Check payment status</button>}
+  </>;
+
   const paymentCard = (row: TestPayment) => <article className="panel payment-card" key={row.reference}>
-    <div className="section-title"><h3>{row.purpose === "PURCHASE" ? "Electricity purchase" : "Loan repayment"}</h3><span className={`status-pill ${row.status === "PENDING" ? "pending" : row.status === "FAILED" ? "neutral" : ""}`}>{row.checkout?.business_effect === "ADDITIONAL_AUTHORIZATION_REVIEW" ? "Under review" : row.status === "PENDING" ? paymentStatusMessage(row) : label(row.status)}</span></div>
+    <div className="section-title"><h3>{row.purpose === "PURCHASE" ? "Electricity purchase" : "Loan repayment"}</h3><span className={`status-pill ${row.status === "PENDING" ? "pending" : row.status === "FAILED" ? "neutral" : ""}`}>{row.checkout?.business_effect === "ADDITIONAL_AUTHORIZATION_REVIEW" ? "Under review" : row.status === "PENDING" ? paymentStatusMessage(row,p.clock) : label(row.status)}</span></div>
     <strong className="payment-amount">{money(row.amount, row.currency)}</strong><p className="muted small">{when(row.initiated_at)} · {row.currency === "UGX" ? "UGX demo" : "EUR test"}</p>
-    {row.status === "PENDING" && <p role="status">{paymentStatusMessage(row)}. Check this payment before starting another.</p>}
-    {row.status === "SETTLED" && <p className="small">{row.checkout?.business_effect === 'ADDITIONAL_AUTHORIZATION_REVIEW' ? row.checkout.message : row.provider === "LOCAL_DEMO" ? "Demo payment successful. No real money was deducted." : paymentStatusMessage(row)}</p>}
+    {row.status === "PENDING" && <p role="status">{paymentStatusMessage(row,p.clock)} {checkoutExpired(row,p.clock) ? 'This checkout is closed. The saved provider reference remains under reconciliation; MTN cancellation is not confirmed.' : 'No payment is complete until the server confirms it.'}</p>}
+    {row.status === "SETTLED" && <p className="small">{row.checkout?.business_effect === 'ADDITIONAL_AUTHORIZATION_REVIEW' ? row.checkout.message : row.provider === "LOCAL_DEMO" ? "Demo payment successful. No real money was deducted." : paymentStatusMessage(row,p.clock)}</p>}
     {row.status === "SETTLED" && row.purpose === "PURCHASE" && <EnergyTokenCard compact={web} client={p.client} owner={p.owner} allocationId={row.allocation_id} />}
     {row.status === "FAILED" && <p className="muted">Payment failed. Review the receipt before trying again.</p>}
     {row.status === "PENDING" && row.environment !== p.environment && <p className="muted small">This earlier payment belongs to a different test environment. It has not been cancelled or converted.</p>}
@@ -166,8 +175,7 @@ export default function SandboxMobileView(p: MobileFinanceProps) {
       <p className="muted small">Remainders and excess are recorded for reconciliation. Cloud allocation does not confirm physical delivery.</p><InfoRow title="Settled" value={when(row.settled_at)} />{row.reconciliation_error && <p className="muted">Confirmation check: {row.reconciliation_error}</p>}
       <CopyReference label="Support reference" value={row.client_request_id} />{row.checkout && <><CopyReference label="Related payment" value={row.checkout.operation_reference} />{row.checkout.replaces_reference && <InfoRow title="Earlier attempt" value={row.checkout.replaces_reference} />}{row.checkout.fulfilled_reference && <InfoRow title="Fulfilled by" value={row.checkout.fulfilled_reference} />}</>}
     </details>
-    {row.checkout?.retry_available && p.retryPayment && <div className="checkout-retry"><p>The earlier attempt remains under review. A new sandbox authorization will use the same frozen {money(row.amount, row.currency)} instruction. At most one attempt can fulfill it. No real money is collected.</p><label className="check-row"><input type="checkbox" checked={retryConsent[row.reference] === true} onChange={event => setRetryConsent(previous => ({...previous, [row.reference]: event.target.checked}))} />I understand and explicitly request another sandbox attempt.</label><button type="button" disabled={p.busy || p.refreshing || p.offline || !(row.purpose === "PURCHASE" ? p.capabilities.purchases : p.capabilities.repayments) || !retryConsent[row.reference]} onClick={() => p.retryPayment?.(row)}>Start a new sandbox attempt</button></div>}
-    {row.status === "PENDING" && <button type="button" className="secondary" disabled={p.busy || p.refreshing || p.offline || (row.provider === "LOCAL_DEMO" && demoCountdown(row, p.clock) !== 0)} onClick={() => p.checkPayment(row)}>Check payment status</button>}
+    {checkoutActions(row)}
   </article>;
 
   const loanCard = (loan: TestLoan, historical = false) => <article className="panel loan-card" key={loan.id}>
@@ -198,14 +206,14 @@ export default function SandboxMobileView(p: MobileFinanceProps) {
     {p.error && <CustomerError message="Some account information could not be updated. Refresh before continuing." detail={p.error} onRetry={p.refresh} />}
     {p.notice && !p.pending && <p className="tag" role="status">{p.notice}</p>}
     {p.unresolved && !p.pending && <p role="status">A previous request needs checking. Refresh before starting another.</p>}
-    {p.pending && <aside className="pending-summary" aria-label="Pending payment status"><strong>Payment awaiting confirmation</strong><p>Your request is saved. Check its receipt before trying again.</p><details><summary>Payment details</summary>{p.payments.filter(row => row.status === 'PENDING').map(row => <div key={row.reference}><p>{row.purpose === 'PURCHASE' ? 'Purchase' : 'Repayment'} · {money(row.amount, row.currency)} · {paymentStatusMessage(row)}</p><CopyReference value={row.reference} /><p>{row.checkout?.message}</p></div>)}</details>{p.view === "home" && <button className="text-button" onClick={() => p.navigate("activity")}>View payment</button>}</aside>}
+    {latestCheckout && p.view !== 'apply' && <aside className="pending-summary" aria-label="Current checkout"><strong>{paymentStatusMessage(latestCheckout,p.clock)}</strong><p>{latestCheckout.purpose === 'PURCHASE' ? 'Purchase' : 'Repayment'} · {money(latestCheckout.amount,latestCheckout.currency)} · {checkoutCountdown(latestCheckout,p.clock) == null ? 'Status saved' : `${checkoutCountdown(latestCheckout,p.clock)} seconds left`}</p><button type="button" className="text-button" onClick={()=>p.navigate('activity')}>View payment details</button></aside>}
 
     {p.view === "home" && <>
       <section className="panel"><div className="section-title"><h2>Outstanding loan balance</h2><button className="text-button" onClick={() => p.navigate("loans")}>My Loans</button></div>
         {p.loansError ? <p role="alert">Balance unavailable. Refresh to try again.</p> : !loaded ? <p role="status">Loading loans…</p> : currentLoan ? <><strong className="loan-balance">{money(currentLoan.outstanding, currentLoan.currency)}</strong><p className="muted">Loan for meter {p.meters.find(m => m.id === currentLoan.meter_id)?.meter_number ?? currentLoan.meter_id} · Due {when(currentLoan.due_at)}</p></> : <p>No active loan in {loanCurrency}.</p>}
       </section>
       <div className="home-actions"><button className="action-tile" onClick={() => p.navigate("purchase")}>Buy Units</button><button className="action-tile" onClick={() => p.navigate("apply")}>Apply for Loan</button></div>
-      <section className="panel"><div className="section-title"><h2>Recent activity</h2><button className="text-button" onClick={() => p.navigate("activity")}>View all</button></div>{homePayments.length ? homePayments.slice(0, 3).map(row => <div className="list-row" key={row.reference}><span>{row.purpose === "PURCHASE" ? "Electricity purchase" : "Loan repayment"}<small>{when(row.initiated_at)} · {paymentStatusMessage(row)}</small></span><strong>{money(row.amount, row.currency)}</strong></div>) : <p className="muted">{loaded ? p.paymentsError ? "Activity unavailable. Refresh to try again." : "No payments yet." : "Loading activity…"}</p>}</section>
+      <section className="panel"><div className="section-title"><h2>Recent activity</h2><button className="text-button" onClick={() => p.navigate("activity")}>View all</button></div>{homePayments.length ? homePayments.slice(0, 3).map(row => <div className="list-row" key={row.reference}><span>{row.purpose === "PURCHASE" ? "Electricity purchase" : "Loan repayment"}<small>{when(row.initiated_at)} · {paymentStatusMessage(row,p.clock)}</small></span><strong>{money(row.amount, row.currency)}</strong></div>) : <p className="muted">{loaded ? p.paymentsError ? "Activity unavailable. Refresh to try again." : "No payments yet." : "Loading activity…"}</p>}</section>
     </>}
 
     {(p.view === "loans" || p.view === "apply") && <div className="segmented-control" aria-label="Loan section"><button aria-pressed={p.view === "loans"} onClick={() => { setRepaymentContext(null); p.navigate("loans"); }}>My Loans</button><button aria-pressed={p.view === "apply"} onClick={() => { setConfirming(false); p.navigate("apply"); }}>Apply for Loan</button></div>}
@@ -214,7 +222,7 @@ export default function SandboxMobileView(p: MobileFinanceProps) {
         {(reviewRepayment ? repaymentConfirmationReason : repaymentReviewReason) && <p role="status">{reviewRepayment ? repaymentConfirmationReason : repaymentReviewReason}</p>}
         <form className="form-panel" onSubmit={event => { if (!reviewRepayment) { event.preventDefault(); setReviewRepayment(true); } else p.repay(event); }}>
           {!reviewRepayment ? <><label>Your loan<select value={p.loanId} onChange={event => { p.selectLoan(event.target.value); setRepaymentContext({ loan: event.target.value, receipt: lastRepayment(event.target.value) }); setReviewRepayment(false); }} required><option value="">Choose a loan</option>{p.loans.filter(loan => loan.status === "DISBURSED" && repaymentAllowed(loan)).map(loan => <option key={loan.id} value={loan.id}>{money(loan.outstanding, loan.currency)} · Meter {p.meters.find(m => m.id === loan.meter_id)?.meter_number ?? loan.meter_id}</option>)}</select></label>{selectedLoan && <><InfoRow title="Outstanding" value={money(selectedLoan.outstanding, paymentCurrency)} /><button type="button" className="secondary" onClick={() => { p.setRepayment(selectedLoan.outstanding); p.setRepayAccepted(false); }}>Pay full balance</button></>}<label>Repayment amount ({paymentCurrency})<input inputMode={paymentCurrency === "UGX" ? "numeric" : "decimal"} value={p.repayment} onChange={event => { p.setRepayment(event.target.value); p.setRepayAccepted(false); }} required /></label><button type="submit" disabled={repaymentReviewReason !== null}>Review repayment</button></> : <>
-            <InfoRow title="Repayment amount" value={money(p.repayment, paymentCurrency)} /><InfoRow title="Outstanding" value={money(selectedLoan?.outstanding, paymentCurrency)} /><p className="muted small">Repayment reduces this loan only. Any excess is recorded for reconciliation, with no automatic refund or energy credit.</p>{phoneField}<p className="payment-disclosure">{disclosure}</p><label className="check-row"><input type="checkbox" checked={p.repayAccepted} onChange={event => p.setRepayAccepted(event.target.checked)} />I accept these test repayment terms.</label><button type="submit" disabled={repaymentConfirmationReason !== null}>{p.busy ? "Submitting…" : "Confirm repayment"}</button><button type="button" className="secondary" disabled={p.busy} onClick={() => { setReviewRepayment(false); p.setRepayAccepted(false); }}>Edit amount</button>
+            <InfoRow title="Repayment amount" value={money(p.repayment, paymentCurrency)} /><InfoRow title="Outstanding" value={money(selectedLoan?.outstanding, paymentCurrency)} /><p className="muted small">Repayment reduces this loan only. Any excess is recorded for reconciliation, with no automatic refund or energy credit.</p>{phoneField}<p className="payment-disclosure">{disclosure}</p><label className="check-row"><input type="checkbox" checked={p.repayAccepted} onChange={event => p.setRepayAccepted(event.target.checked)} />I accept these test repayment terms and request a new repayment.</label>{expiredRepayment && <p role="status">This starts a separate repayment. Earlier expired attempts may still complete. To retry the same operation, use its saved receipt in Activity.</p>}<button type="submit" disabled={repaymentConfirmationReason !== null}>{p.busy ? "Submitting…" : "Confirm repayment"}</button><button type="button" className="secondary" disabled={p.busy} onClick={() => { setReviewRepayment(false); p.setRepayAccepted(false); }}>Edit amount</button>
           </>}
         </form>
       </section> : <>{!loaded ? <p role="status">Loading loans…</p> : p.loansError ? <p role="alert">{p.loansError} <button type="button" onClick={p.refresh}>Retry loans</button></p> : currentLoans.length ? web ? <>
@@ -222,7 +230,7 @@ export default function SandboxMobileView(p: MobileFinanceProps) {
         {currentLoans.some(loan => loan.status !== "DISBURSED") && <section className="panel"><h2>Completed and declined</h2>
           {currentLoans.filter(loan => loan.status !== "DISBURSED").map(loan => loanCard(loan))}</section>}
       </> : currentLoans.map(loan => loanCard(loan)) : <section className="panel empty-card"><h2>No loan applications yet</h2><p className="muted">See your borrowing options and review the terms.</p><button onClick={() => p.navigate("apply")}>Apply for Loan</button></section>}</>}
-      {p.payments.filter(row => row.purpose === "LOAN_REPAYMENT" && row.environment === p.environment).slice(0, 5).map(paymentCard)}
+      {p.payments.filter(row => row.purpose === "LOAN_REPAYMENT" && row.environment === p.environment && (!p.loanId || row.loan_id === p.loanId)).slice(0, 1).map(paymentCard)}
       {oldLoans.length > 0 && <details className="panel info-disclosure"><summary>Earlier test-currency loans</summary>{oldLoans.map(loan => loanCard(loan, true))}</details>}
     </>}
 
@@ -241,12 +249,13 @@ export default function SandboxMobileView(p: MobileFinanceProps) {
           <p className={expired ? "error" : "muted small"}>{expired ? "This quote expired. Get a fresh quote." : `Quote valid until ${when(activeQuote.expires_at)}`}</p>
           {p.view === "purchase" && phoneField}<p className="payment-disclosure">{p.view === "apply" ? "Test loan · credit is saved on your meter only after device confirmation." : disclosure}</p>
           {!confirming && <label className="check-row"><input type="checkbox" checked={p.accepted} onChange={event => p.setAccepted(event.target.checked)} />I accept these test terms.</label>}
+          {p.view === "purchase" && expiredPurchase && <p role="status">Confirm purchase starts a new operation using this quote. Earlier expired attempts may still complete. To retry the original operation and its saved tariff, use its receipt in Activity.</p>}
           {confirmationReason && <p role="status">{confirmationReason}</p>}
           <button type="button" disabled={confirmationReason !== null} onClick={() => { if (p.view === "apply" && !confirming) setConfirming(true); else p.submit(); }}>{p.busy ? "Submitting…" : p.view === "apply" ? confirming ? "Submit application" : "Continue" : "Confirm purchase"}</button>
           <button type="button" className="secondary" disabled={p.busy} onClick={() => { p.clearQuote(); setConfirming(false); }}>Edit amount</button>
         </section>}
       </>
-      {p.view === "purchase" && p.payments.filter(row => row.purpose === "PURCHASE" && row.environment === paymentEnvironment).slice(0, 5).map(paymentCard)}
+      {p.view === "purchase" && p.payments.filter(row => row.purpose === "PURCHASE" && row.environment === paymentEnvironment && row.meter_id === p.selectedMeter?.id).slice(0, 1).map(paymentCard)}
       {p.view === "apply" && p.notice && <button className="secondary" onClick={() => p.navigate("loans")}>View loan decision →</button>}
     </>}
 
@@ -265,7 +274,7 @@ export default function SandboxMobileView(p: MobileFinanceProps) {
           <p>{row.loan.status === "REJECTED" ? "No energy allocated." : `${energy(row.loan.allocated_kwh)} allocated to cloud entitlement; this is not cash.`}</p>
           <details className="info-disclosure"><summary>View details</summary><CopyReference value={row.loan.id} /><InfoRow title="Total due" value={money(row.loan.total_due, row.loan.currency)} /><InfoRow title="Outstanding" value={money(row.loan.outstanding, row.loan.currency)} /><p>{row.loan.reason}</p></details>
         </article> : <article className="panel transaction-card" key={row.id}>
-          <div className="section-title"><h3>{row.kind === "PURCHASE" ? "Electricity purchase" : "Loan repayment"}</h3><span className={`status-pill ${row.payment.status === "PENDING" ? "pending" : ""}`}>{row.payment.checkout?.business_effect === "ADDITIONAL_AUTHORIZATION_REVIEW" ? "Under review" : paymentStatusMessage(row.payment)}</span></div>
+          <div className="section-title"><h3>{row.kind === "PURCHASE" ? "Electricity purchase" : "Loan repayment"}</h3><span className={`status-pill ${row.payment.status === "PENDING" ? "pending" : ""}`}>{row.payment.checkout?.business_effect === "ADDITIONAL_AUTHORIZATION_REVIEW" ? "Under review" : paymentStatusMessage(row.payment,p.clock)}</span></div>
           <p className="muted small">{when(row.payment.initiated_at)} · Meter {p.meters.find(meter => meter.id === row.payment.meter_id)?.meter_number ?? row.payment.meter_id}</p>
           <strong>{money(row.payment.amount, row.payment.currency)}</strong>
 
@@ -275,6 +284,8 @@ export default function SandboxMobileView(p: MobileFinanceProps) {
           <details className="info-disclosure"><summary>View receipt</summary><CopyReference value={row.payment.reference} />{row.payment.provider_receipt && <><InfoRow title="Separate sandbox authorization" value={`EUR ${row.payment.provider_receipt.amount}`} /><p>No real money collected. This is not a conversion from UGX.</p></>}{row.payment.reconciliation_error && <CopyReference label="Support details" value={row.payment.reconciliation_error} />}
             {row.kind === "PURCHASE" && row.payment.status === "SETTLED" && row.payment.allocation_id == null && <p>Token unavailable for this historical transaction.</p>}{row.kind === "PURCHASE" && row.payment.status === "SETTLED" && <EnergyTokenCard compact={web} client={p.client} owner={p.owner} allocationId={row.payment.allocation_id} />}
             {row.kind === "LOAN_REPAYMENT" && <><InfoRow title="Loan" value={row.payment.loan_id ?? "Unavailable"} /><InfoRow title="Applied" value={money(row.payment.applied, row.payment.currency)} /></>}
+            {row.payment.checkout && <><CopyReference label="Related payment" value={row.payment.checkout.operation_reference} /><p>{row.payment.checkout.message}</p></>}
+            {checkoutActions(row.payment)}
           </details>
         </article>)}
         {p.payments.some(row => row.environment !== paymentEnvironment) && <details className="panel info-disclosure"><summary>Earlier test-currency receipts</summary>{p.payments.filter(row => row.environment !== paymentEnvironment).map(paymentCard)}</details>}
@@ -286,7 +297,7 @@ export default function SandboxMobileView(p: MobileFinanceProps) {
       <h1>EnergyFlex transaction statement</h1><p>{p.environment} · {startDate || "All time"} to {endDate || "Now"}</p>
       <table><thead><tr><th>Date</th><th>Transaction</th><th>Meter</th><th>Amount / Energy</th><th>Status</th></tr></thead><tbody>
         {filteredActivity.map(row => row.kind === "LOAN" ? <tr key={row.id}><td>{when(row.date)}</td><td>Loan decision</td><td>{p.meters.find(meter => meter.id === row.loan.meter_id)?.meter_number ?? row.loan.meter_id}</td><td>{money(row.loan.principal, row.loan.currency)} · {energy(row.loan.allocated_kwh)}</td><td>{label(row.loan.status)}</td></tr>
-          : <tr key={row.id}><td>{when(row.date)}</td><td>{row.kind === "PURCHASE" ? "Electricity purchase" : "Loan repayment"}</td><td>{p.meters.find(meter => meter.id === row.payment.meter_id)?.meter_number ?? row.payment.meter_id}</td><td>{money(row.payment.amount, row.payment.currency)} · {row.kind === "PURCHASE" ? energy(row.payment.allocated_kwh) : money(row.payment.applied, row.payment.currency)}</td><td>{paymentStatusMessage(row.payment)}</td></tr>)}
+          : <tr key={row.id}><td>{when(row.date)}</td><td>{row.kind === "PURCHASE" ? "Electricity purchase" : "Loan repayment"}</td><td>{p.meters.find(meter => meter.id === row.payment.meter_id)?.meter_number ?? row.payment.meter_id}</td><td>{money(row.payment.amount, row.payment.currency)} · {row.kind === "PURCHASE" ? energy(row.payment.allocated_kwh) : money(row.payment.applied, row.payment.currency)}</td><td>{paymentStatusMessage(row.payment,p.clock)}</td></tr>)}
       </tbody></table>
     </div>}
 

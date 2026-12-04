@@ -105,11 +105,11 @@ def checkout_info(intent):
         'message': 'Additional successful test authorization retained for review; this operation was already fulfilled. No second financial effect.' if additional else
             'This operation was fulfilled by another attempt. This unsubmitted replacement was closed locally.' if cancelled and checkout.closure_reason == 'OPERATION_ALREADY_FULFILLED' else
             'Checkout expired before submission. No provider request was sent.' if cancelled and intent.status == 'PENDING' else
-            'Request timed out; payment confirmation is still being checked.' if expired and intent.status == 'PENDING' else
+            'Checkout expired. Confirmation was not received.' if expired and intent.status == 'PENDING' else
             'Waiting for the confirmed payment outcome.' if intent.status == 'PENDING' else 'Provider outcome recorded.'}
 
 
-def payment_conflicts(owner, *, purpose, meter_id=None, loan_id=None):
+def payment_conflicts(owner, *, purpose, meter_id=None, loan_id=None, new_operation=False):
     """No account-wide payment lock; unrelated lending/purchases stay independent."""
     rows = PaymentIntent.objects.filter(owner=owner, provider__in=TEST_PROVIDERS, status='PENDING', purpose=purpose)
     if purpose == 'PURCHASE':
@@ -122,6 +122,9 @@ def payment_conflicts(owner, *, purpose, meter_id=None, loan_id=None):
             continue
         if not info['expired']:
             raise ValidationError({'code': 'PAYMENT_PENDING_RECONCILIATION', 'message': 'This operation has an open checkout. Check its existing reference.', 'reference': str(row.provider_reference)})
+        if new_operation:
+            # Only explicit retry joins an old root; new consent uses fresh terms.
+            continue
         if info['retry_available'] or ((row.sandbox_context or {}).get('authorization_policy') and not info['fulfilled_reference']):
             raise ValidationError({'code': 'CHECKOUT_REPLACEMENT_REQUIRED', 'message': 'Explicitly retry the expired checkout; the earlier reference remains under review.', 'reference': str(row.provider_reference)})
 
@@ -150,19 +153,22 @@ def retry_checkout(owner, reference, data):
     from loan.models import SandboxQuote
     from loan.sandbox_service import verified_consumer, owned_test_meter, request_uuid
     from transactions.ugx_authorization import validate_instruction, create_instruction
-    from mtn_momo.sandbox import MTNSandbox
+    from mtn_momo.sandbox import MTNSandbox, test_msisdn
     import uuid
     require_recovery_profile()
     if not enabled():
         raise ValidationError({'code': 'CHECKOUT_RETRY_UNAVAILABLE', 'message': 'Sandbox UGX test authorization is disabled.'})
     require_mtn_sandbox()
     MTNSandbox()  # configuration only, no external I/O
-    if set(data) != {'client_request_id', 'accept_test_terms'} or data.get('accept_test_terms') is not True:
+    if (not {'client_request_id', 'accept_test_terms'}.issubset(data)
+            or set(data) - {'client_request_id', 'accept_test_terms', 'msisdn'}
+            or data.get('accept_test_terms') is not True):
         raise ValidationError({'code': 'CHECKOUT_RETRY_CONSENT_REQUIRED', 'message': 'Explicitly accept a new test authorization while the earlier attempt remains under review.'})
     key = request_uuid(data.get('client_request_id'))
     original = PaymentIntent.objects.filter(owner=owner, provider='MTN_SANDBOX', provider_reference=reference).first()
     if not original:
         raise NotFound('Sandbox checkout not found.')
+    payer = test_msisdn(data.get('msisdn', (original.sandbox_context or {}).get('msisdn')))
     expire_checkout(original.pk)
     with transaction.atomic():
         User.objects.select_for_update().get(pk=owner.pk)
@@ -173,7 +179,8 @@ def retry_checkout(owner, reference, data):
         prior = PaymentIntent.objects.filter(client_request_id=key).first()
         if prior:
             prior_checkout = getattr(prior, 'checkout', None)
-            if prior.owner_id != owner.pk or not prior_checkout or prior_checkout.replaces_id != checkout.pk:
+            if (prior.owner_id != owner.pk or not prior_checkout or prior_checkout.replaces_id != checkout.pk
+                    or (prior.sandbox_context or {}).get('msisdn') != payer):
                 raise ValidationError({'code': 'REQUEST_ID_CONFLICT'})
             return prior, False
         original.refresh_from_db()
@@ -199,7 +206,9 @@ def retry_checkout(owner, reference, data):
         ref = uuid.uuid4(); instruction_id = uuid.uuid4(); now = timezone.now()
         context = {**original.sandbox_context, 'instruction_id': str(instruction_id), 'replaces_reference': str(reference),
             'operation_reference': str(root.intent.provider_reference), 'retry_consent_at': now.isoformat(),
-            'checkout_submission_proof': SUBMISSION_PROOF}
+            'checkout_submission_proof': SUBMISSION_PROOF, 'msisdn': payer}
+        for field in ('mtn_submission_credentials', 'mtn_diagnostics'):
+            context.pop(field, None)  # Provenance belongs to this attempt's I/O.
         intent = PaymentIntent.objects.create(owner=owner, purpose=original.purpose, amount=original.amount,
             currency=original.currency, provider=original.provider, provider_reference=ref,
             provider_external_id=f'sandbox-{original.purpose.lower()}-{ref}', client_request_id=key,

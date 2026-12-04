@@ -1,0 +1,35 @@
+{
+  "source": "Sanitized live command observations from 3 December 2026; original detailed records retained in the private hosted backup.",
+  "provider_probe": {
+    "reference": "0c84f1b0-c51e-4fc7-b7f9-56d97ca98fe9",
+    "created_at": "2026-12-03T15:50:09.256896+00:00",
+    "submission_http_status": 202,
+    "lookup_http_status": 200,
+    "provider_status": "SUCCESSFUL",
+    "matching_bindings_verified": true,
+    "duration_seconds": 1.208,
+    "customer_business_effect": false
+  },
+  "web_worker": {
+    "pid": 1790799,
+    "credential_fingerprint": "712d5cdef117bf9802561ef0",
+    "configuration_match": true,
+    "references": [
+      "4eb765ae-1b53-4833-ba9b-56e13dda26d5",
+      "b175dcc6-1f9d-4ed3-b745-7dcacbe60677"
+    ],
+    "api_http_status": 200,
+    "checkout_state": "EXPIRED",
+    "provider_cancelled": false,
+    "provider_lookup_http_status": 404,
+    "provider_error_code": "RESOURCE_NOT_FOUND"
+  },
+  "scheduled_process": {
+    "pid": 2461343,
+    "source": "scheduled",
+    "observed_at": "2026-12-03T15:38:09.638757+00:00",
+    "credential_fingerprint": "712d5cdef117bf9802561ef0",
+    "configuration_match": true
+  },
+  "backup": "/home/shanonsimon/.config/energy-sharing/payment-fix-20261203T145716Z"
+}

@@ -106,20 +106,21 @@ export function paymentStatusMethod(row: TestPayment, now = Date.now()): "GET" |
   return Number.isFinite(next) && next <= now ? "POST" : "GET";
 }
 /** The same Django receipt drives both clients; elapsed time is never success/failure. */
-export function paymentStatusMessage(row: TestPayment): string {
+export function paymentStatusMessage(row: TestPayment, now = Date.now()): string {
   if (row.status === 'SETTLED') return 'Payment completed';
   if (row.status === 'FAILED') return 'Payment failed';
+  if (checkoutExpired(row, now)) return 'Checkout expired. Confirmation was not received.';
   if (row.checkout?.state === 'LOCAL_INITIATION_CANCELLED') return 'Checkout closed; no new payment was submitted';
-  if (row.checkout?.expired || row.reconciliation_error || row.submission_state === 'OUTCOME_UNKNOWN')
-    return 'Confirmation delayed';
+  if (row.reconciliation_error || row.submission_state === 'OUTCOME_UNKNOWN')
+    return 'Confirmation unavailable; checking the saved reference';
   return row.provider === 'MTN_SANDBOX' ? 'Checking sandbox payment status…' : 'Waiting for server confirmation';
 }
 /** A missing recovery row may race an in-flight POST; it is not proof of failure. */
 export function canClearRecoveredRetry(row: { status: string; checkout?: TestCheckout } | null): boolean {
   return row !== null && (["SETTLED", "FAILED", "DISBURSED", "COMPLETED", "REJECTED"].includes(row.status)
-    || row.status === 'PENDING' && row.checkout?.state === 'LOCAL_INITIATION_CANCELLED');
+    || row.status === 'PENDING' && (row.checkout?.state === 'LOCAL_INITIATION_CANCELLED' || row.checkout?.expired === true));
 }
-export function testPhone(value: string): boolean { return /^\d{10,15}$/.test(value); }
+export function testPhone(value: string): boolean { return value === '56733123453' || /^467331234(?:5[0-9]|6[0-4]|99)$/.test(value); }
 export function parseTestPayment(value: unknown): TestPayment {
   const row = obj(value);
   if (row.environment === "MTN_SANDBOX" && row.provider !== undefined && row.provider !== "MTN_SANDBOX")
@@ -152,17 +153,35 @@ export function parseTestPayment(value: unknown): TestPayment {
 }
 
 /** Server expiry alone unblocks checkout conflicts. Client clocks cannot enable retries. */
-export function paymentConflictReason(payments: TestPayment[], purpose: 'PURCHASE' | 'LOAN_REPAYMENT', meterId?: number, loanId?: string): string | null {
+export function paymentConflictReason(payments: TestPayment[], purpose: 'PURCHASE' | 'LOAN_REPAYMENT', meterId?: number, loanId?: string, now = Date.now()): string | null {
   const rows = payments.filter(row => row.status === 'PENDING' && row.purpose === purpose &&
     (purpose === 'PURCHASE' ? row.meter_id === meterId : row.loan_id === loanId));
-  if (rows.some(row => !row.checkout?.expired && row.checkout?.state !== 'LOCAL_INITIATION_CANCELLED' && !row.checkout?.fulfilled_reference)) return 'This operation has an open payment checkout. Check its status below; another charge is not started automatically.';
-  if (rows.some(row => row.authorization_policy && !row.checkout?.fulfilled_reference)) return 'This checkout timed out. Use “Start a new sandbox attempt” below to retry the same operation; the earlier payment remains under review.';
+  if (rows.some(row => isActiveCheckout(row, now))) return 'This operation has an open payment checkout. Check its status below; another charge is not started automatically.';
   return null;
 }
 
 export function checkoutCountdown(row: TestPayment, now = Date.now()): number | null {
   if (!row.checkout || row.status !== 'PENDING' || !row.server_time || row.observed_at === undefined) return null;
   return Math.max(0, Math.ceil((Date.parse(row.checkout.expires_at) - Date.parse(row.server_time) - Math.max(0, now-row.observed_at))/1000));
+}
+
+/** Server-anchored presentation only; Django checks its own deadline on every write. */
+export function checkoutExpired(row: TestPayment, now = Date.now()): boolean {
+  return row.checkout?.expired === true || checkoutCountdown(row, now) === 0;
+}
+
+export function isActiveCheckout(row: TestPayment, now = Date.now()): boolean {
+  return row.status === 'PENDING' && row.checkout?.state !== 'LOCAL_INITIATION_CANCELLED'
+    && !row.checkout?.fulfilled_reference && !checkoutExpired(row, now);
+}
+
+/** Prefer current checkouts; rotate older evidence fairly instead of polling index zero. */
+export function nextPaymentToPoll(payments: TestPayment[], nextAttempt: Map<string, number>, now = Date.now()): TestPayment | undefined {
+  return payments.filter(row => row.status === 'PENDING' && row.checkout?.state !== 'LOCAL_INITIATION_CANCELLED'
+    && now >= (nextAttempt.get(row.reference) ?? 0)).sort((a,b) =>
+      Number(isActiveCheckout(b,now))-Number(isActiveCheckout(a,now))
+      || (nextAttempt.get(a.reference) ?? 0)-(nextAttempt.get(b.reference) ?? 0)
+      || Date.parse(b.initiated_at)-Date.parse(a.initiated_at))[0];
 }
 
 export function checkoutRetryId(owner: number, reference: string): string {

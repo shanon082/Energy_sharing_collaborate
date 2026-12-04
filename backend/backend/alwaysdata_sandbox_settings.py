@@ -10,6 +10,8 @@ CONSUMER_SANDBOX_ENABLED = True
 SANDBOX_EUR_LOANS_ENABLED = False  # Requires a separately reviewed EUR assessment policy.
 PROTOTYPE_PAYMENT_PROVIDER, DEMO_POLICY = demo_configuration(os.environ)
 SANDBOX_POLICY, MTN_SANDBOX_CONFIG = sandbox_configuration(os.environ, validate_credentials=PROTOTYPE_PAYMENT_PROVIDER == "MTN_SANDBOX")
+from mtn_momo.provenance import recovery_configurations
+MTN_SANDBOX_RECOVERY_CONFIGS = recovery_configurations(os.environ)
 # Never reuse the legacy adapter's credentials or automatic simulation fallback.
 MTN_MOMO_CONFIG = {"BASE_URL": "https://sandbox.momodeveloper.mtn.com", "ENVIRONMENT": "sandbox"}
 ROOT_URLCONF = "backend.alwaysdata_urls"

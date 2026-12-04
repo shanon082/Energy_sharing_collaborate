@@ -92,7 +92,8 @@ def create_payment(owner, data):
             if data.get("accept_test_terms") is not True:
                 raise ValidationError({"accept_test_terms": "Accept the test repayment/excess terms."})
         from transactions.checkouts import payment_conflicts, ensure_checkout, SUBMISSION_PROOF
-        payment_conflicts(owner, purpose=purpose, meter_id=quote.meter_id, loan_id=loan.pk if loan else None)
+        payment_conflicts(owner, purpose=purpose, meter_id=quote.meter_id, loan_id=loan.pk if loan else None,
+                          new_operation=data.get('new_operation') is True and data.get('accept_test_terms') is True)
         reference = uuid.uuid4()
         now = timezone.now()
         eligible = now + timedelta(seconds=5) if demo else None
@@ -119,11 +120,12 @@ def validate_sandbox_evidence(intent, evidence):
     require_sandbox()
     require_mtn_sandbox(recovery=True)
     ctx = intent.sandbox_context or {}
+    failed = evidence.get('status') == 'FAILED'
     checks = (
         ('EVIDENCE_PROVIDER', intent.provider == 'MTN_SANDBOX' and evidence.get('provider') == 'MTN_SANDBOX'),
-        ('EVIDENCE_CURRENCY', intent.currency == 'EUR' and evidence.get('currency') == 'EUR'),
+        ('EVIDENCE_CURRENCY', intent.currency == 'EUR' and (evidence.get('currency') == 'EUR' or failed and evidence.get('currency') is None)),
         ('EVIDENCE_REFERENCE', str(evidence.get('reference_id')) == str(intent.provider_reference)),
-        ('EVIDENCE_EXTERNAL_ID', evidence.get('external_id') == intent.provider_external_id),
+        ('EVIDENCE_EXTERNAL_ID', evidence.get('external_id') == intent.provider_external_id or failed and evidence.get('external_id') is None),
         ('EVIDENCE_SOURCE', ctx.get('purpose') == intent.purpose and ctx.get('owner_id') == intent.owner_id
          and ctx.get('currency') == 'EUR' and ctx.get('environment') == 'MTN_SANDBOX'),
     )
@@ -131,12 +133,12 @@ def validate_sandbox_evidence(intent, evidence):
         if not matches:
             raise SandboxEvidenceError(code, 'Sandbox provider/reference/currency/purpose does not match.')
     try:
-        amount = Decimal(str(evidence.get("amount")))
+        amount = intent.amount if failed and evidence.get('amount') is None else Decimal(str(evidence.get("amount")))
         if not amount.is_finite() or amount != intent.amount:
             raise ValueError
     except (ValueError, ArithmeticError):
         raise SandboxEvidenceError('EVIDENCE_AMOUNT', "Sandbox amount does not match.") from None
-    if evidence.get("payer") != ctx.get("msisdn"):
+    if evidence.get("payer") != ctx.get("msisdn") and not (failed and evidence.get('payer') is None):
         raise SandboxEvidenceError('EVIDENCE_PAYER', "Sandbox payer does not match.")
     if evidence.get("status") == "SUCCESS" and (not isinstance(evidence.get("transaction_id"), str) or not evidence["transaction_id"].strip()):
         raise SandboxEvidenceError('EVIDENCE_TRANSACTION_ID', "Sandbox successful status lacks a financial transaction identity; reconcile with MTN.")
@@ -207,7 +209,7 @@ def apply_sandbox_settlement(intent):
             loan.save(update_fields=["status", "closed_at"])
 
 
-def reconcile_sandbox_payment(intent_id, *, status_only=False):
+def reconcile_sandbox_payment(intent_id, *, status_only=False, source='worker'):
     """Lease persists across process restarts; external I/O never holds DB locks."""
     require_sandbox()
     require_mtn_sandbox(recovery=True)
@@ -232,11 +234,15 @@ def reconcile_sandbox_payment(intent_id, *, status_only=False):
             # Pausing NEW collections must not prevent status recovery of an
             # already submitted reference. Never send a new charge while paused.
             require_mtn_sandbox()
+            from mtn_momo.provenance import credential_identity
+            context = dict(intent.sandbox_context or {})
+            context['mtn_submission_credentials'] = credential_identity(settings.MTN_SANDBOX_CONFIG)
+            intent.sandbox_context = context
         intent.reconcile_lease_id = lease; intent.reconcile_lease_until = now + timedelta(seconds=90)
         intent.reconcile_attempts += 1
         if submit:
             intent.submission_state = "SUBMITTING"
-        intent.save(update_fields=["reconcile_lease_id", "reconcile_lease_until", "reconcile_attempts", "submission_state"])
+        intent.save(update_fields=["reconcile_lease_id", "reconcile_lease_until", "reconcile_attempts", "submission_state", "sandbox_context"])
     effect = False
     error = ""
     adapter = None
@@ -265,11 +271,33 @@ def reconcile_sandbox_payment(intent_id, *, status_only=False):
         error = "PROVIDER_OR_EVIDENCE_UNAVAILABLE"
         record(intent, diagnostic('SETTLEMENT_VALIDATION', code=error))
     finally:
+        # Persist allowlisted observations from the actual web/job process.
+        history = getattr(adapter, 'diagnostic_history', None)
+        if isinstance(history, list) and history:
+            import os
+            with transaction.atomic():
+                observed = PaymentIntent.objects.select_for_update().get(pk=intent.pk)
+                if observed.reconcile_lease_id == lease:
+                    context = dict(observed.sandbox_context or {})
+                    diagnostics = dict(context.get('mtn_diagnostics', {}))
+                    for item in history:
+                        event = {**item, 'at': timezone.now().isoformat(), 'pid': os.getpid(),
+                                 'source': source if source in {'web', 'scheduled', 'operator', 'worker'} else 'worker'}
+                        diagnostics['last'] = event
+                        if item['stage'] == 'SUBMISSION':
+                            diagnostics.setdefault('submission', event)
+                        if item['stage'] in {'AUTHENTICATION', 'STATUS_LOOKUP'}:
+                            diagnostics[item['stage'].lower()] = event
+                    context['mtn_diagnostics'] = diagnostics
+                    observed.sandbox_context = context
+                    observed.save(update_fields=['sandbox_context'])
         if error and submit:
             PaymentIntent.objects.filter(pk=intent.pk, reconcile_lease_id=lease).update(submission_state="OUTCOME_UNKNOWN")
         # Pending is not an error. Keep checking it promptly; transport/evidence
         # errors back off to five minutes, not an hour. Never resubmit a reference.
-        delay = min(300, 30 * 2 ** min(intent.reconcile_attempts-1, 4)) if error else 5 if submit else 15
+        active_checkout = timezone.now() < deadline(intent)
+        delay = (min(30 if active_checkout else 300, (5 if active_checkout else 30) * 2 ** min(intent.reconcile_attempts-1, 4))
+                 if error else 1 if submit else min(10, 2 ** min(intent.reconcile_attempts, 3)) if active_checkout else 60)
         PaymentIntent.objects.filter(pk=intent.pk, reconcile_lease_id=lease).update(
             reconcile_lease_until=None, reconcile_lease_id=None, reconciliation_error=error,
             reconcile_after=timezone.now()+timedelta(seconds=delay))

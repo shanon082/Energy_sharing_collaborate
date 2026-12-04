@@ -9,6 +9,7 @@ import { readFinanceSetup } from "../lib/finance-setup";
 import { withRequestDeadline } from "../lib/request-deadline";
 import { assessmentContextKey, loanProgressionReason } from "../lib/meter-credit";
 import SandboxMobileView, { type ConsumerFinanceView, type FinanceDestination } from "./sandbox-mobile-view";
+import { isActiveCheckout, nextPaymentToPoll } from '../lib/sandbox';
 
 const describe = (error: unknown) => error instanceof Error ? error.message : "Sandbox request failed. Refresh to recover stored status.";
 const when = (time: string | null) => time ? new Date(time).toLocaleString() : "Unavailable";
@@ -52,7 +53,7 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
   const policy = purpose === "LOAN" ? loanPolicy : purchasePolicy;
   const pricingStatus = purpose === "LOAN" ? loanPricing : purchasePricing;
   const [amount, setAmount] = useState(loanCurrency === "UGX" ? "1000" : "2.00");
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState("56733123453");
   const [quote, setQuote] = useState<TestQuote | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [repayment, setRepayment] = useState("");
@@ -240,7 +241,7 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
         if (current(identity)) setNotice(`${decision.status === "DISBURSED" ? "Approved" : decision.status === "REJECTED" ? "Not approved" : decision.status}: ${decision.reason}`);
       } else {
         const result = await client.post<{ payment: unknown }>("sandbox/payments/", { purpose: kind, quote_id: terms.id,
-          terms_hash: terms.terms_hash, client_request_id: key, ...(demo ? {} : { msisdn: phone }), accept_test_terms: true });
+          terms_hash: terms.terms_hash, client_request_id: key, new_operation: true, ...(demo ? {} : { msisdn: phone }), accept_test_terms: true });
         const payment = parseTestPayment(result.payment);
         assertTestPaymentBinding(payment, { client_request_id: key, purpose: kind, amount: terms.terms.amount,
           meter_id: meterId, loan_id: null, currency, environment });
@@ -264,7 +265,7 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
     void perform(async () => {
       const key = readRetry(owner, "LOAN_REPAYMENT", paymentEnvironment) || crypto.randomUUID(); writeRetry(owner, "LOAN_REPAYMENT", key, paymentEnvironment);
       const result = await client.post<{ payment: unknown }>("sandbox/payments/", { purpose: "LOAN_REPAYMENT", loan_id: loanId,
-        amount: repayment, ...(demo ? {} : { msisdn: phone }), accept_test_terms: true, client_request_id: key });
+        amount: repayment, new_operation: true, ...(demo ? {} : { msisdn: phone }), accept_test_terms: true, client_request_id: key });
       const payment = parseTestPayment(result.payment);
       assertTestPaymentBinding(payment, { client_request_id: key, purpose: "LOAN_REPAYMENT", amount: repayment,
         meter_id: loan.meter_id, loan_id: loanId, currency: paymentCurrency, environment: paymentEnvironment });
@@ -273,16 +274,17 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
       setNotice(demo ? payment.status === "SETTLED" ? DEMO_SUCCESS : DEMO_PENDING : paymentStatusMessage(payment)); setRepayAccepted(false); inFlight.current = false; await refresh();
     }, false, true, "PAYMENT");
   };
-  const pending = payments.some(row => row.status === "PENDING");
+  const pending = payments.some(row => isActiveCheckout(row, clock));
+  const unresolvedEvidence = payments.some(row => row.status === 'PENDING');
   useEffect(() => {
-    if (!pending) return;
+    if (!unresolvedEvidence) return;
     let disposed = false; const identity = epoch.current;
     const tick = async () => {
       const now = Date.now(); setClock(now);
       if (disposed || offline || inFlight.current || polling.current || reading.current || document.visibilityState !== "visible") return;
-      const row = payments.find(item => item.status === "PENDING" && now >= (nextAttempt.current.get(item.reference) ?? 0));
+      const row = nextPaymentToPoll(payments, nextAttempt.current, now);
       if (!row || now < (nextAttempt.current.get(row.reference) ?? 0)) return;
-      polling.current = true; nextAttempt.current.set(row.reference, now + 2000);
+      polling.current = true; nextAttempt.current.set(row.reference, now + (isActiveCheckout(row,now) ? 2000 : 30000));
       try {
         const result = paymentStatusMethod(row, now) === "GET"
           ? await client.get<{ payment: unknown }>(`sandbox/payments/${row.reference}/`)
@@ -291,7 +293,11 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
         assertTestPaymentBinding(record, row);
         if (disposed || !current(identity)) return;
         setPayments(previous => previous.map(item => item.reference === record.reference ? record : item));
-        if (record.status !== "PENDING") {
+        if (canClearRecoveredRetry(record)) {
+          const kind = record.purpose === 'PURCHASE' ? 'PURCHASE' : 'LOAN_REPAYMENT';
+          if (readRetry(owner, kind, record.environment) === record.client_request_id) writeRetry(owner, kind, null, record.environment);
+        }
+        if (record.status !== "PENDING" || record.checkout?.expired && !row.checkout?.expired) {
           setNotice(record.provider === "LOCAL_DEMO" && record.status === 'SETTLED' ? DEMO_SUCCESS : paymentStatusMessage(record)); setError(null);
           const kind = record.purpose === "PURCHASE" ? "PURCHASE" : "LOAN_REPAYMENT";
           if (readRetry(owner, kind, record.environment) === record.client_request_id) writeRetry(owner, kind, null, record.environment);
@@ -304,14 +310,14 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
     };
     const interval = window.setInterval(() => { void tick(); }, 500);
     return () => { disposed = true; window.clearInterval(interval); };
-  }, [client, demo, environment, offline, owner, payments, pending, refresh, onChanged, onError]);
+  }, [client, demo, environment, offline, owner, payments, unresolvedEvidence, refresh, onChanged, onError]);
   const blocked = busy || refreshing || offline || unresolved || !mutationsAvailable;
-  const purchaseBlockReason = paymentsError || paymentConflictReason(payments, "PURCHASE", selectedMeter?.id);
-  const repaymentBlockReason = paymentsError || paymentConflictReason(payments, "LOAN_REPAYMENT", undefined, loanId);
+  const purchaseBlockReason = paymentsError || paymentConflictReason(payments, "PURCHASE", selectedMeter?.id, undefined, clock);
+  const repaymentBlockReason = paymentsError || paymentConflictReason(payments, "LOAN_REPAYMENT", undefined, loanId, clock);
   const retryPayment = (row: TestPayment) => void perform(async () => {
     const key = checkoutRetryId(owner, row.reference);
     writeRetry(owner, row.purpose === "PURCHASE" ? "PURCHASE" : "LOAN_REPAYMENT", key, row.environment);
-    const response = await client.post<{payment: unknown}>(`sandbox/payments/${row.reference}/retry/`, {client_request_id: key, accept_test_terms: true});
+    const response = await client.post<{payment: unknown}>(`sandbox/payments/${row.reference}/retry/`, {client_request_id: key, accept_test_terms: true, msisdn: phone});
     const replacement = parseTestPayment(response.payment);
     assertTestPaymentBinding(replacement, {...row, reference: undefined, client_request_id: key});
     if (replacement.checkout?.replaces_reference !== row.reference || replacement.checkout.operation_reference !== row.checkout?.operation_reference)
@@ -383,8 +389,8 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
       <label><input type="checkbox" checked={accepted} onChange={event => setAccepted(event.target.checked)} /> I accept these SANDBOX TEST terms.</label>
       <button type="button" onClick={submit} disabled={blocked || !accepted || Date.parse(quote.expires_at) <= Date.now() || (purpose === "PURCHASE" && !demo && !testPhone(phone))}>{purpose === "LOAN" ? "Submit actual test application" : (demo ? "Start demo purchase" : "Initiate MTN sandbox purchase")}</button>
     </section>}
-    {!demo && <section><h3>MTN sandbox number</h3>
-      <label>Test MSISDN (10–15 digits; no +)<input inputMode="numeric" autoComplete="off" value={phone} onChange={event => setPhone(event.target.value)} /></label>
+    {!demo && <section><h3>Sandbox test scenario</h3>
+      <label>MTN Sandbox scenario<select value={phone} onChange={event => setPhone(event.target.value)}><option value="56733123453">Successful payment</option><option value="46733123450">Failed payment</option><option value="46733123453">Ongoing payment</option><option value="46733123454">Delayed payment</option></select></label>
       <p>Use a sandbox scenario, never your real account number or PIN. Example test-only 46733123499: ordinary success scenario; 46733123450: failure; 46733123453: ongoing; 46733123454: delayed. Provider evidence, not this label, decides the outcome.</p>
       {(!capabilities.purchases || !capabilities.repayments) && <p>Sandbox payments unavailable. Check the server capability message; no local-demo fallback is used.</p>}
     </section>}

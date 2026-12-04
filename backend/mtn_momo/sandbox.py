@@ -9,7 +9,10 @@ from django.views.decorators.debug import sensitive_variables
 from backend.sandbox_config import BASE_URL
 from backend.demo_config import provider_mode, require_mtn_sandbox
 from transactions.payment_settlement import PaymentSettlementError
-from mtn_momo.diagnostics import diagnostic, provider_code, record
+from mtn_momo.diagnostics import diagnostic, provider_code, record, http_provider_code
+from mtn_momo.provenance import select_status_config, credential_identity
+
+HTTP_TIMEOUT = (2, 4)  # Auth + one provider call remain below the client deadline.
 
 
 class SandboxProviderError(PaymentSettlementError):
@@ -43,6 +46,7 @@ def test_msisdn(value):
         "56733123453",  # documented successful scenario
         "46733123450", "46733123451", "46733123452", "46733123453",
         "46733123454", "46733123499",
+        *(str(value) for value in range(46733123455, 46733123465)),
     }
     if not re.fullmatch(r"[0-9]{10,15}", value) or value not in supported:
         raise PaymentSettlementError("Use a documented MTN sandbox test MSISDN; real mobile numbers are not accepted.")
@@ -55,21 +59,26 @@ class MTNSandbox:
         require_mtn_sandbox(recovery=recovery)
         if not configured(recovery=recovery):
             raise PaymentSettlementError("Sandbox payments unavailable")
-        self.cfg = settings.MTN_SANDBOX_CONFIG
+        self.cfg = dict(settings.MTN_SANDBOX_CONFIG)
         uuid.UUID(self.cfg["API_USER_ID"])
         self.last_diagnostic = diagnostic('CONFIGURATION')
+        self.diagnostic_history = []
+        self.credential_scope = 'CURRENT_API_USER'
 
     def observe(self, stage, *, http_status=None, status='UNKNOWN', code='NONE'):
         self.last_diagnostic = diagnostic(stage, http_status=http_status, status=status, code=code)
+        self.last_diagnostic.update(credentials=credential_identity(self.cfg), credential_scope=self.credential_scope)
+        self.diagnostic_history.append(self.last_diagnostic)
 
     @sensitive_variables()
     def token(self):
         require_mtn_sandbox(recovery=self.recovery)
         try:
             response = requests.post(BASE_URL + "/collection/token/", auth=(self.cfg["API_USER_ID"], self.cfg["API_KEY"]),
-                headers={"Ocp-Apim-Subscription-Key": self.cfg["SUBSCRIPTION_KEY"], "Content-Type": "application/json"}, timeout=(3, 7), allow_redirects=False)
-            self.observe('AUTHENTICATION', http_status=response.status_code, code='MTN_AUTH_HTTP')
+                headers={"Ocp-Apim-Subscription-Key": self.cfg["SUBSCRIPTION_KEY"], "Content-Type": "application/json"}, timeout=HTTP_TIMEOUT, allow_redirects=False)
+            self.observe('AUTHENTICATION', http_status=response.status_code, code='NONE' if response.status_code == 200 else 'MTN_AUTH_HTTP')
             if response.status_code != 200:
+                self.last_diagnostic['provider_error_code'] = http_provider_code(response)
                 raise SandboxProviderError('MTN_AUTH_HTTP')
             try:
                 data = response.json(parse_float=Decimal)
@@ -101,15 +110,22 @@ class MTNSandbox:
         require_mtn_sandbox()
         # The caller persists/claims the reference before any network operation.
         try:
+            try:
+                payer = test_msisdn(intent.sandbox_context.get('msisdn'))
+            except PaymentSettlementError:
+                self.observe('SUBMISSION_VALIDATION', code='MTN_TEST_SCENARIO_UNSUPPORTED')
+                raise SandboxProviderError('MTN_TEST_SCENARIO_UNSUPPORTED') from None
             headers = {**self.headers(), "X-Reference-Id": str(intent.provider_reference)}
             response = requests.post(BASE_URL + "/collection/v1_0/requesttopay", headers=headers,
                 json={"amount": str(intent.amount), "currency": "EUR", "externalId": intent.provider_external_id,
-                      "payer": {"partyIdType": "MSISDN", "partyId": test_msisdn(intent.sandbox_context["msisdn"])},
+                      "payer": {"partyIdType": "MSISDN", "partyId": payer},
                       "payerMessage": "SANDBOX NO REAL MONEY", "payeeNote": "EnergyFlex test " + intent.purpose},
-                timeout=(3, 7), allow_redirects=False)
+                timeout=HTTP_TIMEOUT, allow_redirects=False)
             self.observe('SUBMISSION', http_status=response.status_code,
                          status='PENDING' if response.status_code == 202 else 'UNKNOWN',
                          code='NONE' if response.status_code == 202 else 'MTN_SUBMISSION_HTTP')
+            if response.status_code != 202:
+                self.last_diagnostic['provider_error_code'] = http_provider_code(response)
             return "ACCEPTED" if response.status_code == 202 else "OUTCOME_UNKNOWN"
         except requests.RequestException:
             self.observe('SUBMISSION', code='MTN_SUBMISSION_TRANSPORT')
@@ -120,11 +136,14 @@ class MTNSandbox:
     @sensitive_variables()
     def status(self, intent):
         require_mtn_sandbox(recovery=self.recovery)
+        self.cfg, self.credential_scope = select_status_config(intent, self.cfg,
+            getattr(settings, 'MTN_SANDBOX_RECOVERY_CONFIGS', []))
         try:
             response = requests.get(BASE_URL + "/collection/v1_0/requesttopay/" + str(intent.provider_reference),
-                headers=self.headers(), timeout=(3, 7), allow_redirects=False)
+                headers=self.headers(), timeout=HTTP_TIMEOUT, allow_redirects=False)
             if response.status_code != 200:
                 self.observe('STATUS_LOOKUP', http_status=response.status_code, code='MTN_STATUS_HTTP')
+                self.last_diagnostic['provider_error_code'] = http_provider_code(response)
                 return {"status": "UNKNOWN"}
             self.observe('STATUS_LOOKUP', http_status=200, code='MTN_STATUS_JSON')
             try:
@@ -137,6 +156,10 @@ class MTNSandbox:
                 return {"status": "UNKNOWN"}
             status = data.get('status')
             if not isinstance(status, str) or status not in {'SUCCESSFUL', 'FAILED', 'PENDING'}:
+                self.observe('STATUS_LOOKUP', http_status=200, code='MTN_STATUS_SCHEMA')
+                return {'status': 'UNKNOWN'}
+            payer = data.get('payer')
+            if payer is not None and (not isinstance(payer, dict) or payer.get('partyIdType') not in {None, 'MSISDN'}):
                 self.observe('STATUS_LOOKUP', http_status=200, code='MTN_STATUS_SCHEMA')
                 return {'status': 'UNKNOWN'}
             self.observe('STATUS_LOOKUP', http_status=200, status=status,

@@ -38,7 +38,9 @@ function assessment(id) {
 }
 function result(res,status,data) { res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data)); }
 function finish(payment) {
+ if(mode.onlyLatest && payments[0]?.reference!==payment.reference)return;
  if ((mapped&&!mode.confirmPayments)||mode.hold||Date.now()<Date.parse(payment.demo_eligible_at)||payment.status!=='PENDING') return;
+ if(mode.failPayments){payment.status='FAILED';if(payment.provider_receipt)payment.provider_receipt.status='FAILED';return;}
  payment.status='SETTLED';stats.providerConfirmations++;const root=payment.operation_reference||payment.reference;const winner=fulfillments.get(root);if(!winner)fulfillments.set(root,payment.reference);if(!winner)stats.completions++;if(payment.provider_receipt){payment.provider_receipt.status='SETTLED';payment.provider_receipt.transaction_id='synthetic-provider-'+payment.reference;}payment.settled_at=now();
  if(winner)return;
  if(payment.purpose==='PURCHASE'){payment.billed=payment.amount;payment.allocation_id=303;payment.allocated_kwh=terms(payment.amount).energy_kwh;return;}
@@ -56,7 +58,7 @@ function checkout(payment) {
   operation_reference:root,replaces_reference:payment.replaces_reference||null,fulfilled_reference:winner,
   business_effect:additional?'ADDITIONAL_AUTHORIZATION_REVIEW':payment.status==='SETTLED'?'FULFILLED':'NONE',
   retry_available:mapped&&expired&&!winner&&!payments.some(row=>row.replaces_reference===payment.reference),
-  message:additional?'Additional successful test authorization retained for review; this operation was already fulfilled. No second financial effect.':expired?'Request timed out; payment confirmation is still being checked.':'Waiting for the confirmed payment outcome.'};
+  message:additional?'Additional successful test authorization retained for review; this operation was already fulfilled. No second financial effect.':expired?'Checkout expired. Confirmation was not received.':'Waiting for the confirmed payment outcome.'};
 }
 const serialize=payment=>({...payment,server_time:now(),checkout:checkout(payment)});
 function newPayment(body,q,original=null) {
@@ -77,6 +79,9 @@ const handler=async(req,res)=>{
  if(url.pathname==='/__fixture__'){
   if(body.reset)reset();Object.assign(mode,body);
   if(body.empty){loans=[];payments=[];}
+  if(body.freshDebt)payments=[];
+  if(body.freshDebt)for(const loan of loans){loan.applied_repayments='0';loan.outstanding='5250.00';loan.status='DISBURSED';}
+  if(body.statusError)for(const payment of payments)payment.reconciliation_error='MTN_STATUS_HTTP';
   if(body.seedPendingPurchase)newPayment({purpose:'PURCHASE',client_request_id:randomUUID()},{terms:terms('10000',11,'PURCHASE')});
   if(body.expirePending)for(const payment of payments.filter(row=>row.status==='PENDING'))payment.initiated_at=ago(301);
   if(body.historyEur){payments.push({reference:randomUUID(),client_request_id:randomUUID(),meter_id:11,loan_id:null,provider:'MTN_SANDBOX',currency:'EUR',environment:'MTN_SANDBOX',purpose:'PURCHASE',amount:'2.00',billed:'2.00',residual:'0',applied:'0',excess:'0',allocated_kwh:'2.00',allocation_id:null,status:'SETTLED',initiated_at:ago(50),settled_at:ago(40),demo_eligible_at:null,server_time:now(),submission_state:'ACCEPTED',reconciliation_error:'',next_check_at:now()});}
@@ -84,6 +89,7 @@ const handler=async(req,res)=>{
   return result(res,200,{mode,stats});
  }
  const path=url.pathname.replace('/api/v1/','');stats.requests.push(`${req.method} ${path}`); // Never log credentials or bodies.
+ if(path==='auth/login/')return result(res,200,{access:'synthetic-mobile-only',refresh:'synthetic-mobile-refresh-only',user:account});
  if(path==='features/'){if(mode.featuresDelay)await new Promise(resolve=>setTimeout(resolve,mode.featuresDelay));return result(res,200,features);}
  if(path==='auth/get-user-config/'||path==='auth/mobile-account/')return result(res,200,mode.adminVat?{...account,user_role:'ADMIN',is_admin:true,is_staff_member:true}:account);
  if(mode.adminVat&&path==='admin/tariffs/'&&req.method==='GET')return result(res,200,tariffs);
@@ -139,7 +145,7 @@ const handler=async(req,res)=>{
  if(path==='sandbox/payments/'&&req.method==='GET')return mode.paymentsError?result(res,503,{message:'Fixture payment history unavailable.'}):result(res,200,{payments:payments.map(serialize),pending:payments.filter(row=>row.status==='PENDING').map(serialize)});
  if(path==='sandbox/payments/'&&req.method==='POST'){
   const existing=payments.find(row=>row.client_request_id===body.client_request_id);if(existing)return result(res,200,{payment:existing,reused:true});
-  stats.initiations++;const payment=newPayment(body,quotes.get(body.quote_id));return result(res,202,{payment:serialize(payment),reused:false});
+  stats.initiations++;stats.newOperationFlags=[...(stats.newOperationFlags||[]),body.new_operation===true];const payment=newPayment(body,quotes.get(body.quote_id));return result(res,202,{payment:serialize(payment),reused:false});
  }
  if(path.startsWith('sandbox/payment-recovery/'))return result(res,200,{payment:payments.find(row=>path.includes(row.client_request_id))?serialize(payments.find(row=>path.includes(row.client_request_id))):null});
  if(/^sandbox\/payments\/.+\/retry\/$/.test(path)&&req.method==='POST'){

@@ -1,0 +1,11 @@
+{
+  "apk": "mobile/android/app/build/outputs/apk/debug/app-debug.apk",
+  "sha256": "0fda055e96934b575e0fc0b5a62c5167aa4178997e6c116c1859ade128b3d171",
+  "bytes": 4381277,
+  "existing_certificate_preserved": true,
+  "assets_match_mobile_dist": true,
+  "version": "1.2.2-payments",
+  "version_code": 5,
+  "api": "https://shanonsimon.alwaysdata.net/api/v1",
+  "test_credentials_absent": true
+}

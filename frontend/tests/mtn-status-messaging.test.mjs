@@ -9,9 +9,9 @@ const row = parseTestPayment({reference:'00000000-0000-4000-8000-000000000001',p
 test('shared web/Android status text uses Django settlement, never elapsed time or HTTP success',()=>{
   assert.equal(paymentStatusMessage(row),'Checking sandbox payment status…');
   for(const code of ['MTN_AUTH_HTTP','MTN_STATUS_TRANSPORT','EVIDENCE_AMOUNT'])
-    assert.equal(paymentStatusMessage({...row,reconciliation_error:code}),'Confirmation delayed');
-  assert.equal(paymentStatusMessage({...row,submission_state:'OUTCOME_UNKNOWN'}),'Confirmation delayed');
-  assert.equal(paymentStatusMessage({...row,checkout:{expired:true}}),'Confirmation delayed');
+    assert.equal(paymentStatusMessage({...row,reconciliation_error:code}),'Confirmation unavailable; checking the saved reference');
+  assert.equal(paymentStatusMessage({...row,submission_state:'OUTCOME_UNKNOWN'}),'Confirmation unavailable; checking the saved reference');
+  assert.equal(paymentStatusMessage({...row,checkout:{expired:true}}),'Checkout expired. Confirmation was not received.');
   assert.equal(paymentStatusMessage({...row,status:'FAILED'}),'Payment failed');
   assert.equal(paymentStatusMessage({...row,status:'SETTLED'}),'Payment completed');
   assert.throws(()=>parseTestPayment({...row,status:200}));

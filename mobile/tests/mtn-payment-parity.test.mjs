@@ -258,11 +258,11 @@ test('open and expired purchases never hide either form or block unrelated lendi
    checkout:{...checkout,expired,state:expired?'EXPIRED':'OPEN',message:expired?'Request timed out; payment confirmation is still being checked.':checkout.message}};
   const base={...props,surface,pending:true,payments:[payment],selectedMeter:{...props.selectedMeter,sandbox_inventory:true},
    policy:{id:'test-only',minimum:'1',maximum:'10000'},loaded:true,assessment:{score:85,assessment_status:'READY',eligible:true,maximum:'37500'}};
-  const buy=render({...base,view:'purchase',purchaseBlockReason:'Check the existing payment below.'});
-  assert.match(buy,/<form/);assert.match(buy,/Amount/);assert.match(buy,/Pending payment status/);assert.match(buy,/disabled[^>]*>Review terms/);
+  const buy=render({...base,view:'purchase',purchaseBlockReason:expired?null:'Check the existing payment below.'});
+  assert.match(buy,/<form/);assert.match(buy,/Amount/);if(expired){assert.doesNotMatch(buy,/aria-label="Current checkout"/);assert.match(buy,/<button(?:(?!disabled)[^>])*>Review terms/);}else{assert.match(buy,/Current checkout/);assert.match(buy,/disabled[^>]*>Review terms/);}
   const loan=render({...base,view:'apply',purpose:'LOAN',capabilities:{...base.capabilities,loans:true}});
   assert.match(loan,/<form/);assert.match(loan,/<button(?:(?!disabled)[^>])*>Review terms/);
-  if(expired)assert.match(buy,/Request timed out; payment confirmation is still being checked/);
+  if(expired)assert.match(buy,/Checkout expired. Confirmation was not received/);
  }
 });
 test('initial loan read error ends loading and extra authorization has no second allocation claim',()=>{
@@ -284,12 +284,12 @@ test('web and Android distinguish pending, unknown, failed and settled receipts'
     assert.match(show(pending), /Checking sandbox payment status…/);
     for (const code of ['MTN_AUTH_HTTP', 'MTN_STATUS_TRANSPORT', 'EVIDENCE_CURRENCY']) {
       const html = show({...pending, reconciliation_error:code});
-      assert.match(html, /Confirmation delayed/);
+      assert.match(html, /Confirmation unavailable/);
       assert.doesNotMatch(html, />Payment failed\./);
       assert.match(html, /Copy support details/); assert.match(html, new RegExp(code));
     }
     const expired = {...pending, checkout:{expired:true, message:'Request timed out; payment confirmation is still being checked.'}};
-    assert.match(show(expired), /Confirmation delayed/);
+    assert.match(show(expired), /Checkout expired. Confirmation was not received/);
     assert.doesNotMatch(show(expired), />Payment failed\./);
     assert.match(show({...pending, status:'FAILED'}), /Payment failed/);
     assert.match(show({...pending, status:'SETTLED'}), /Payment completed/);

@@ -143,7 +143,7 @@ class SandboxPaymentView(SandboxConsumerView):
         try:
             intent, created = create_payment(request.user, request.data)
             if created and intent.provider != LOCAL_DEMO:
-                intent, _ = reconcile_sandbox_payment(intent.pk)
+                intent, _ = reconcile_sandbox_payment(intent.pk, source='web')
         except PaymentSettlementError as exc:
             return Response({"code": "MTN_SANDBOX_UNAVAILABLE", "message": str(exc)}, status=503)
         return Response({"payment": receipt(intent), "reused": not created}, status=202 if created else 200)
@@ -161,7 +161,7 @@ class SandboxPaymentStatusView(SandboxConsumerView):
         if not row:
             raise NotFound("Sandbox payment not found.")
         try:
-            result, _ = complete_demo_payment(row.pk, owner=request.user) if row.provider == LOCAL_DEMO else reconcile_sandbox_payment(row.pk)
+            result, _ = complete_demo_payment(row.pk, owner=request.user) if row.provider == LOCAL_DEMO else reconcile_sandbox_payment(row.pk, source='web')
         except PaymentSettlementError as exc:
             return Response({"code": "TEST_SETTLEMENT_UNAVAILABLE", "message": str(exc)}, status=409)
         return Response({"payment": receipt(result)})
@@ -179,7 +179,7 @@ class SandboxCheckoutRetryView(SandboxConsumerView):
         try:
             row, created = retry_checkout(request.user, reference, request.data)
             if created:
-                row, _ = reconcile_sandbox_payment(row.pk)
+                row, _ = reconcile_sandbox_payment(row.pk, source='web')
         except PaymentSettlementError:
             return Response({'code': 'MTN_SANDBOX_UNAVAILABLE', 'message': 'The new checkout is recoverable by its request ID. No confirmed outcome is available yet.'}, status=503)
         return Response({'payment': receipt(row), 'reused': not created}, status=202 if created else 200)

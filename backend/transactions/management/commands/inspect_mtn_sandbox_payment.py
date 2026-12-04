@@ -10,6 +10,8 @@ from transactions.payment_settlement import PaymentSettlementError
 from transactions.sandbox_payments import validate_sandbox_evidence, SandboxEvidenceError
 from mtn_momo.sandbox import MTNSandbox, SandboxProviderError
 from mtn_momo.diagnostics import test_scenario
+from mtn_momo.provenance import credential_identity
+from django.conf import settings
 
 
 class Command(BaseCommand):
@@ -34,6 +36,9 @@ class Command(BaseCommand):
                   'fulfilled_reference': checkout['fulfilled_reference'],
                   'test_scenario': test_scenario((row.sandbox_context or {}).get('msisdn')),
                   'lookup_performed': False, 'writes': False, 'submission_performed': False}
+        result['current_process_credentials'] = credential_identity(settings.MTN_SANDBOX_CONFIG)
+        result['submission_credentials'] = (row.sandbox_context or {}).get('mtn_submission_credentials', 'LEGACY_PROVENANCE_UNKNOWN')
+        result['observed_processes'] = (row.sandbox_context or {}).get('mtn_diagnostics', {})
         if options['lookup']:
             adapter = None
             try:
