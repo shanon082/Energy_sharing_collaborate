@@ -22,7 +22,7 @@ class SandboxSettlement(models.Model):
 
 
 class SandboxUGXInstruction(models.Model):
-    """Immutable UGX business instruction; its intent remains actual EUR1 evidence."""
+    """Immutable UGX business instruction with a versioned provider mapping."""
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     intent = models.OneToOneField('transactions.PaymentIntent', on_delete=models.PROTECT, related_name='ugx_instruction')
     owner = models.ForeignKey('accounts.User', on_delete=models.PROTECT)
@@ -33,7 +33,7 @@ class SandboxUGXInstruction(models.Model):
     amount = models.DecimalField(max_digits=12, decimal_places=0)
     currency = models.CharField(max_length=3, default='UGX')
     environment = models.CharField(max_length=20, default='UGX_DEMO')
-    policy_version = models.CharField(max_length=40, default='UGX-MTN-TEST-AUTH-v1')
+    policy_version = models.CharField(max_length=40, default='UGX-MTN-NUMERIC-MAP-v2')
     snapshot = models.JSONField()
     snapshot_hash = models.CharField(max_length=64)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -46,7 +46,7 @@ class SandboxUGXInstruction(models.Model):
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(currency='UGX', environment='UGX_DEMO',
-            policy_version='UGX-MTN-TEST-AUTH-v1', amount__gt=0, amount__lte=1000000), name='ugx_instruction_domain'),
+            policy_version__in=['UGX-MTN-TEST-AUTH-v1', 'UGX-MTN-NUMERIC-MAP-v2'], amount__gt=0, amount__lte=1000000), name='ugx_instruction_domain'),
             models.CheckConstraint(condition=(models.Q(purpose='PURCHASE', loan__isnull=True)
                 | models.Q(purpose='LOAN_REPAYMENT', loan__isnull=False)), name='ugx_instruction_purpose')]
 

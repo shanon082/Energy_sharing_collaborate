@@ -15,6 +15,8 @@ def home(request):
     return HttpResponse("Welcome to the Metering API! Visit /api/v1/ for API endpoints or /admin/ for the admin interface.")
 
 urlpatterns = [
+    path("api/momo/", include("mtn_momo.urls")),
+
     path('', home, name='home'),
     path('admin-panel/', admin.site.urls), 
     path('api/v1/', include(("backend.api1", "api1"), namespace="api1")),

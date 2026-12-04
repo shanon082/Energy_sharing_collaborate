@@ -6,7 +6,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from loan.sandbox_service import require_sandbox
-from mtn_momo.provenance import credential_identity
+from mtn_momo.provenance import credential_identity, submission_assessment
 from transactions.checkouts import checkout_info, expire_checkout
 from transactions.models import PaymentIntent, SandboxCheckout
 
@@ -25,7 +25,7 @@ class Command(BaseCommand):
             raise CommandError('Choose read-only --lookup or explicit --apply.')
         if len(options['reference']) > 20:
             raise CommandError('Select at most 20 references.')
-        rows = list(PaymentIntent.objects.filter(provider='MTN_SANDBOX', currency='EUR',
+        rows = list(PaymentIntent.objects.filter(provider='MTN_SANDBOX', currency__in=['EUR', 'UGX'],
                     provider_reference__in=options['reference']).order_by('initiated_at', 'pk'))
         if len(rows) != len(set(options['reference'])):
             raise CommandError('One or more selected MTN references were not found; nothing changed.')
@@ -62,4 +62,6 @@ class Command(BaseCommand):
                 is_frozen_retry=bool(info['replaces_reference']),
                 submission_credentials=context.get('mtn_submission_credentials', 'LEGACY_PROVENANCE_UNKNOWN'),
                 observed_processes=context.get('mtn_diagnostics', {}))
+            from transactions.reconciliation_policy import review_info
+            result.update(original_submission=submission_assessment(row), reconciliation=review_info(row))
             self.stdout.write(json.dumps(result, sort_keys=True))

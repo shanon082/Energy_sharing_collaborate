@@ -38,6 +38,7 @@ export function exactDifference(total: string, applied: string): string | null {
 
 export function formatMoney(value: string | null | undefined, currency: TestCurrency | "CORE"): string {
   if (value == null || !/^\d+(?:\.\d{1,6})?$/.test(value)) return "Unavailable";
+  if (currency !== "EUR") return new Intl.NumberFormat("en-UG", {style: "currency", currency: "UGX", currencyDisplay: "code", maximumFractionDigits: 0}).format(Number(value)).replace(/\u00a0/g, " ");
   const [whole, fraction = ""] = value.split(".");
   const prefix = currency === "EUR" ? "EUR TEST" : "UGX";
   return `${prefix} ${whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${fraction.replace(/0+$/, "") ? `.${fraction.replace(/0+$/, "")}` : ""}`;

@@ -452,19 +452,6 @@ def _start_buy_units(user, phone_number: str, amount_raw: str):
     except Exception:
         return False, "Invalid phone number format."
 
-    from mtn_momo.config import should_simulate_payments
-
-    if should_simulate_payments():
-        threading.Thread(
-            target=buy_view._simulate_sandbox_payment,
-            args=(user.id, str(amount), tx.id, meter.id),
-            daemon=True,
-        ).start()
-        return True, (
-            f"Payment initiated.\nTxID: {tx.id}\nStatus: PENDING\n"
-            f"Estimated units: {estimated_units}\nTariff: {tariff.tariff_code if tariff else 'DEFAULT_500'}"
-        )
-
     from mtn_momo.services import MTNMoMoService
 
     momo_service = MTNMoMoService()
@@ -498,11 +485,10 @@ def _check_buy_status(user, tx_id_raw: str):
     except Transaction.DoesNotExist:
         return False, "Transaction not found."
 
-    from mtn_momo.config import should_simulate_payments
     from meter.buy_units_payment import complete_buy_units_payment
     from mtn_momo.services import MTNMoMoService
 
-    if transaction.status == "PENDING" and not should_simulate_payments() and transaction.transaction_reference:
+    if transaction.status == "PENDING" and transaction.transaction_reference:
         momo_status = MTNMoMoService().get_payment_status(transaction.transaction_reference)
         if momo_status.get("status") == "SUCCESS":
             meter = Meter.objects.filter(user=user).order_by("create_date").first()

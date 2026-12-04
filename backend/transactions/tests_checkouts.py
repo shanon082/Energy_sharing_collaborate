@@ -109,7 +109,7 @@ class CheckoutTests(MTNFixture, TransactionTestCase):
                 adapter.return_value.status.assert_called_once()
             self.assertFalse(effect);self.assertEqual(row.status,'PENDING')
             self.assertEqual(row.reconciliation_error,'STATUS_UNAVAILABLE')
-            self.assertEqual(checkout_info(row)['message'],'Checkout expired. Confirmation was not received.')
+            self.assertEqual(checkout_info(row)['message'],'Cancelled — confirmation timeout')
             # Separate isolated business operation; this loop does not retry a charge.
             PaymentIntent.objects.filter(pk=row.pk).update(status='FAILED')
 
@@ -221,7 +221,7 @@ class CheckoutTests(MTNFixture, TransactionTestCase):
         result=response.data['payment'];self.assertEqual(result['status'],'PENDING')
         self.assertEqual(result['checkout']['operation_reference'],str(original.provider_reference))
         self.assertEqual(result['checkout']['replaces_reference'],str(original.provider_reference))
-        self.assertEqual(result['provider_receipt']['amount'],'1.00')
+        self.assertEqual(result['provider_receipt']['amount'],'10000')
         self.assertIsNone(result['allocation_id'])
 
     def test_early_retry_and_duplicate_concurrent_retry_rejected_without_charge(self):

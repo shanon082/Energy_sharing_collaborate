@@ -160,10 +160,10 @@ test('paused new payments keep fields and receipts visible with an explicit reas
   }
 });
 
-// Exact public hosted response shape observed on 2026-11-21. mobile_actions are
+// Current full-amount contract fixture. Legacy mobile action flags are
 // intentionally not an input to sandboxCapabilities on either surface.
 test('hosted purchases=true is not overridden by legacy EUR loans=false or mobile_actions=false',()=>{
-  const caps=sandboxCapabilities({enabled:true,currency:'EUR',environment:'MTN_SANDBOX',provider:'MTN_SANDBOX',physical_delivery:false,
+  const caps=sandboxCapabilities({enabled:true,currency:'UGX',environment:'UGX_DEMO',authorization:{policy:'UGX-MTN-NUMERIC-MAP-v2',provider:'MTN_SANDBOX',currency:'EUR',amount_mode:'SAME_NUMERIC_AMOUNT',business_currency:'UGX',no_real_money:true,energy_environment:'SANDBOX'},provider:'MTN_SANDBOX',physical_delivery:false,
     purchases:true,repayments:true,loans:false});
   assert.equal(caps.purchases,true);assert.equal(caps.repayments,true);assert.equal(caps.loans,false);
   for(const surface of ['web','mobile']){
@@ -215,14 +215,15 @@ test('approved UGX instructions keep provider EUR1 evidence separate on web and 
       policy:{id:'DEMO-UGX-MTN-AUTH-v1',currency:'UGX',environment:'UGX_DEMO',minimum:'1000',maximum:'50000'}};
     const html=render(ready);
     assert.match(html,/Amount \(UGX\)/);assert.doesNotMatch(html,/Amount \(EUR/);
-    assert.match(html,/<button(?:(?!disabled)[^>])*>Review terms/);
+    assert.equal(caps.purchases,false);assert.equal(caps.repayments,false);
+    assert.match(html,/Payments are temporarily unavailable/);
     const pendingHtml=render({...ready,pending:true,payments:[receipt]});
     assert.match(pendingHtml,/Checking sandbox payment status…/);assert.doesNotMatch(pendingHtml,/seconds|simulating phone authorization/);
     const settled={...receipt,status:'SETTLED',billed:'9999',residual:'1',allocated_kwh:'8.00',allocation_id:22,
       provider_receipt:{...receipt.provider_receipt,status:'SETTLED',transaction_id:'synthetic-provider-id'}};
     assert.equal(parseTestPayment(settled).currency,'UGX');
     const receiptHtml=render({...ready,payments:[settled]});
-    assert.match(receiptHtml,/MTN test authorization \(not a conversion\)/);assert.match(receiptHtml,/EUR 1\.00/);
+    assert.match(receiptHtml,/MTN Sandbox Environment/);assert.doesNotMatch(receiptHtml,/EUR 1\.00/);
     const repay=render({...ready,view:'home',payments:[{...settled,purpose:'LOAN_REPAYMENT',loan_id:'synthetic-loan',allocation_id:null,allocated_kwh:null,applied:'4000',excess:'0'}]});
     assert.match(repay,/Loan repayment/);assert.doesNotMatch(repay,/Electricity tokens/);
   }
@@ -262,7 +263,7 @@ test('open and expired purchases never hide either form or block unrelated lendi
   assert.match(buy,/<form/);assert.match(buy,/Amount/);if(expired){assert.doesNotMatch(buy,/aria-label="Current checkout"/);assert.match(buy,/<button(?:(?!disabled)[^>])*>Review terms/);}else{assert.match(buy,/Current checkout/);assert.match(buy,/disabled[^>]*>Review terms/);}
   const loan=render({...base,view:'apply',purpose:'LOAN',capabilities:{...base.capabilities,loans:true}});
   assert.match(loan,/<form/);assert.match(loan,/<button(?:(?!disabled)[^>])*>Review terms/);
-  if(expired)assert.match(buy,/Checkout expired. Confirmation was not received/);
+  if(expired)assert.match(buy,/Cancelled — confirmation timeout/);
  }
 });
 test('initial loan read error ends loading and extra authorization has no second allocation claim',()=>{
@@ -289,9 +290,26 @@ test('web and Android distinguish pending, unknown, failed and settled receipts'
       assert.match(html, /Copy support details/); assert.match(html, new RegExp(code));
     }
     const expired = {...pending, checkout:{expired:true, message:'Request timed out; payment confirmation is still being checked.'}};
-    assert.match(show(expired), /Checkout expired. Confirmation was not received/);
+    assert.match(show(expired), /Cancelled — confirmation timeout/);
     assert.doesNotMatch(show(expired), />Payment failed\./);
     assert.match(show({...pending, status:'FAILED'}), /Payment failed/);
     assert.match(show({...pending, status:'SETTLED'}), /Payment completed/);
+  }
+});
+
+test('web and Android use a typed phone input and full UGX mapping without a scenario dropdown',()=>{
+  for(const surface of ['web','mobile']){
+    const ready={...props,surface,view:'purchase',currency:'UGX',paymentCurrency:'UGX',environment:'UGX_DEMO',
+      paymentEnvironment:'UGX_DEMO',amount:'1000',pending:false,payments:[],
+      capabilities:{...props.capabilities,authorizationPolicy:'UGX-MTN-NUMERIC-MAP-v2'},
+      selectedMeter:{...props.selectedMeter,sandbox_inventory:true},
+      policy:{id:'DEMO-UGX-MTN-MAP-v2',currency:'UGX',environment:'UGX_DEMO',minimum:'100',maximum:'50000'}};
+    assert.match(render(ready),/min="100"/);
+    const quote={id:'quote',expires_at:'2030-01-01T00:00:00Z',terms:{purpose:'PURCHASE',amount:'1000',
+      policy:ready.policy,energy_kwh:'1.00',billed:'1000',residual:'0',interest:'0',fee:'0',total_due:'0'}};
+    const review=render({...ready,quote,phone:'0771234560',validPhone:true});
+    assert.match(review,/Payer phone number/);assert.match(review,/<input type="tel"/);
+    assert.match(review,/MTN Sandbox Environment/);
+    assert.doesNotMatch(review,/Sandbox test scenario|Successful payment<\/option>|separate EUR 1\.00/);
   }
 });

@@ -40,7 +40,7 @@ def require_real_ugx_provider():
         raise PaymentSettlementError("Production providers are forbidden in sandbox mode.")
     cfg = getattr(settings, "MTN_MOMO_CONFIG", {})
     endpoint = urlparse(str(cfg.get("BASE_URL") or ""))
-    if (cfg.get("ENVIRONMENT") != "production" or
+    if (cfg.get("ENVIRONMENT") != "mtnuganda" or
             getattr(settings, "MTN_USE_SIMULATED_PAYMENTS", True) or
             endpoint.scheme != "https" or not endpoint.hostname or
             "sandbox" in endpoint.hostname.lower() or
@@ -62,6 +62,7 @@ def create_purchase_intent(*, owner, meter, transaction, amount, reference, clie
     intent = PaymentIntent.objects.create(
         owner=owner, purpose=PaymentIntent.PURCHASE, amount=amount,
         currency="UGX", provider="MTN_PRODUCTION", provider_reference=reference,
+        payer_msisdn=str(transaction.phone_number or "").lstrip("+"),
         client_request_id=client_request_id,
         provider_external_id=f"gpawa-purchase-{reference}",
         purchase=transaction, meter=meter,
@@ -78,6 +79,7 @@ def create_repayment_intent(*, owner, repayment, client_request_id=None):
     return PaymentIntent.objects.create(
         owner=owner, purpose=PaymentIntent.LOAN_REPAYMENT,
         amount=repayment.amount_paid, currency="UGX", provider="MTN_PRODUCTION",
+        payer_msisdn=str(repayment.momo_phone_number or "").lstrip("+"),
         client_request_id=client_request_id,
         provider_reference=reference,
         provider_external_id=f"gpawa-repayment-{reference}", repayment=repayment,

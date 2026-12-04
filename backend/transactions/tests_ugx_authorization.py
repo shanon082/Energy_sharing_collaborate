@@ -38,11 +38,11 @@ class UGXAuthorizationTests(MTNFixture, TransactionTestCase):
         return create_payment(self.owner, {'purpose':'LOAN_REPAYMENT','loan_id':str(loan.pk),'amount':amount,
             'msisdn':'46733123454','client_request_id':str(key or uuid.uuid4()),'accept_test_terms':True})[0]
 
-    def test_purchase_provider_eur1_business_ugx_frozen_admin_tariff_one_token_device_recovery(self):
+    def test_purchase_provider_full_amount_business_ugx_frozen_admin_tariff_one_token_device_recovery(self):
         before = Decimal(pricing_inputs(self.owner)['monthly_purchased_kwh'])
         payment = self.purchase()
         instruction = payment.ugx_instruction
-        self.assertEqual((payment.currency, payment.amount), ('EUR', Decimal('1.00')))
+        self.assertEqual((payment.currency, payment.amount), ('UGX', Decimal('10000')))
         self.assertEqual((instruction.currency, instruction.amount), ('UGX', 10000))
         self.assertIn('pricing', instruction.snapshot['terms'])
         self.assertEqual(receipt(payment)['amount'], '10000')
@@ -54,7 +54,7 @@ class UGXAuthorizationTests(MTNFixture, TransactionTestCase):
         effect = SandboxUGXSettlement.objects.get()
         self.assertEqual(effect.authorized, effect.billed + effect.residual)
         provider_receipt = SandboxSettlement.objects.get(intent=payment)
-        self.assertEqual(provider_receipt.received, 1); self.assertEqual(provider_receipt.residual, 1)
+        self.assertEqual(provider_receipt.received, 10000); self.assertEqual(provider_receipt.residual, 10000)
         self.assertEqual(EnergyAllocation.objects.count(), 1); self.assertEqual(EnergyKeypadToken.objects.count(), 1)
         allocation = EnergyAllocation.objects.get(); self.assertEqual(allocation.accounting_environment, 'SANDBOX')
         self.assertEqual(Decimal(pricing_inputs(self.owner)['monthly_purchased_kwh']), before + allocation.amount_kwh)
@@ -64,11 +64,11 @@ class UGXAuthorizationTests(MTNFixture, TransactionTestCase):
         self.assertEqual(MeterDelivery.objects.count(), 1)
         result = receipt(PaymentIntent.objects.get(pk=payment.pk))
         self.assertEqual(result['currency'], 'UGX'); self.assertEqual(result['authorization_policy'], POLICY)
-        self.assertEqual(result['provider_receipt']['amount'], '1.00')
+        self.assertEqual(result['provider_receipt']['amount'], '10000')
         self.assertEqual(result['provider_receipt']['status'], 'SETTLED')
 
     def test_pending_failed_mismatch_and_client_success_cannot_grant_credit(self):
-        for changes in ({'amount':'10000'}, {'currency':'UGX'}, {'external_id':'wrong'}, {'reference_id':str(uuid.uuid4())},
+        for changes in ({'amount':'9999'}, {'currency':'UGX'}, {'external_id':'wrong'}, {'reference_id':str(uuid.uuid4())},
                         {'transaction_id':''}, {'status':'200'}):
             payment = self.purchase()
             with self.assertRaises(PaymentSettlementError):
@@ -90,7 +90,7 @@ class UGXAuthorizationTests(MTNFixture, TransactionTestCase):
         self.assertEqual(loan.outstanding, 6500)
         self.assertEqual(consumer_summary(self.owner, 'UGX_DEMO')['outstanding'], '6500.000000')
         row = receipt(PaymentIntent.objects.get(pk=payment.pk))
-        self.assertEqual(Decimal(row['applied']), 4000); self.assertEqual(Decimal(row['provider_receipt']['amount']), 1)
+        self.assertEqual(Decimal(row['applied']), 4000); self.assertEqual(Decimal(row['provider_receipt']['amount']), 4000)
         self.assertIsNone(row['allocation_id'])
         final = self.repayment(loan, '6500'); self.provider(final, 'PENDING'); self.provider(final, 'SUCCESSFUL')
         loan.refresh_from_db(); self.assertEqual(loan.status, 'COMPLETED'); self.assertEqual(loan.outstanding, 0)
@@ -159,7 +159,7 @@ class UGXAuthorizationTests(MTNFixture, TransactionTestCase):
         flags=self.client.get('/api/v1/features/',**self.headers).data
         cap=flags['sandbox']
         self.assertEqual(cap['provider'],'MTN_SANDBOX');self.assertEqual(cap['currency'],'UGX')
-        self.assertEqual(cap['authorization']['amount'],'1.00');self.assertTrue(cap['ugx_payments']['enabled'])
+        self.assertEqual(cap['authorization']['amount_mode'],'SAME_NUMERIC_AMOUNT');self.assertTrue(cap['ugx_payments']['enabled'])
         self.assertTrue(cap['purchases']);self.assertTrue(cap['repayments']);self.assertTrue(cap['lending']['enabled'])
         self.assertFalse(cap['loans']);self.assertFalse(flags['mobile_actions']['purchase'])
         self.assertFalse(cap['ac_lab']['physical_output'])
@@ -190,7 +190,7 @@ class UGXAuthorizationTests(MTNFixture, TransactionTestCase):
         def collect(*args,**kwargs):
             self.assertTrue(SandboxUGXInstruction.objects.filter(intent=payment).exists())
             self.assertFalse(transaction.get_connection().in_atomic_block)
-            self.assertEqual(kwargs['json']['amount'],'1.00');self.assertEqual(kwargs['json']['currency'],'EUR')
+            self.assertEqual(kwargs['json']['amount'],'10000');self.assertEqual(kwargs['json']['currency'],'EUR')
             return accepted
         with patch('mtn_momo.sandbox.requests.post',side_effect=[auth,accepted]) as post:
             row,_=reconcile_sandbox_payment(payment.pk)
@@ -200,7 +200,7 @@ class UGXAuthorizationTests(MTNFixture, TransactionTestCase):
         # No browser/controller exists here. A fresh scheduled process recovers from DB.
         self.due(payment)
         status=Mock(status_code=200);status.json.return_value={'status':'SUCCESSFUL','externalId':payment.provider_external_id,
-            'amount':'1.00','currency':'EUR','financialTransactionId':'scheduler-'+str(payment.provider_reference),
+            'amount':'10000','currency':'EUR','financialTransactionId':'scheduler-'+str(payment.provider_reference),
             'payer':{'partyId':'46733123454'}}
         with patch('mtn_momo.sandbox.requests.post',return_value=auth),patch('mtn_momo.sandbox.requests.get',return_value=status):
             call_command('reconcile_sandbox_payments',run=True,limit=2,max_seconds=50,stdout=StringIO())
@@ -225,7 +225,7 @@ class UGXAuthorizationTests(MTNFixture, TransactionTestCase):
         effects=SandboxUGXSettlement.objects.filter(instruction__loan=loan)
         self.assertEqual(sum(x.applied for x in effects),10500)
         self.assertEqual(sum(x.excess for x in effects),3500)
-        self.assertEqual(sum(x.received for x in SandboxSettlement.objects.all()),2)
+        self.assertEqual(sum(x.received for x in SandboxSettlement.objects.all()),14000)
         self.assertEqual(EnergyAllocation.objects.count(),1);self.assertEqual(EnergyKeypadToken.objects.count(),1)
         closed_at=loan.closed_at
         from django.utils import timezone

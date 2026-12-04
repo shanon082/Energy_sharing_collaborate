@@ -18,7 +18,7 @@ test('full-ledger summary and individual debt use exact server amounts', () => {
   assert.equal(value.loan_count, 104);
   assert.equal(formatMoney(value.outstanding, 'UGX'), 'UGX 2,750');
   assert.equal(formatMoney(exactDifference('5250', '2500'), 'UGX'), 'UGX 2,750');
-  assert.equal(formatMoney('2750.125000', 'UGX'), 'UGX 2,750.125');
+  assert.equal(formatMoney('2750.125000', 'UGX'), 'UGX 2,750');
   assert.equal(formatEnergy('8.95'), '8.95 kWh');
 });
 test('unavailable, another owner and a different ledger cannot become a zero summary', () => {

@@ -15,7 +15,7 @@ from loan.sandbox_service import create_quote, apply_loan
 from loan.tests_sandbox import CONFIG
 from meter.models import EnergyAllocation, EnergyKeypadToken
 from meter.tests_mtn_device import MTNFixture
-from mtn_momo.provenance import credential_identity
+from mtn_momo.provenance import credential_identity, submission_assessment
 from transactions.checkouts import retry_checkout
 from transactions.models import PaymentIntent, SandboxSettlement, SandboxUGXSettlement
 from transactions.sandbox_payments import create_payment, reconcile_sandbox_payment
@@ -56,6 +56,9 @@ class PaymentWorkflowTests(MTNFixture, TransactionTestCase):
         context = row.sandbox_context
         self.assertEqual(context['mtn_submission_credentials'], credential_identity(CONFIG))
         self.assertEqual(context['mtn_diagnostics']['submission']['source'], 'web')
+        self.assertEqual(context['mtn_diagnostics']['submission']['request_reference'],str(row.provider_reference))
+        self.assertEqual(submission_assessment(row)['finding'],'ACCEPTED')
+        self.assertTrue(submission_assessment(row)['reference_match'])
         self.assertEqual(context['mtn_diagnostics']['authentication']['code'], 'NONE')
         self.due(row)
         self.provider(row, 'SUCCESSFUL')
@@ -107,7 +110,8 @@ class PaymentWorkflowTests(MTNFixture, TransactionTestCase):
         self.assertEqual(EnergyKeypadToken.objects.count(),1)
 
     def test_legacy_unsupported_payer_can_only_change_on_explicit_new_retry(self):
-        original = self.age(self.purchase())
+        from transactions.tests_currency_mapping import legacy_purchase
+        original = self.age(legacy_purchase(self.owner, self.meter))
         context = dict(original.sandbox_context)
         context['msisdn'] = '00000000000'  # Unapproved synthetic historical value.
         PaymentIntent.objects.filter(pk=original.pk).update(sandbox_context=context)
@@ -128,6 +132,7 @@ class PaymentWorkflowTests(MTNFixture, TransactionTestCase):
         post.assert_not_called();self.assertFalse(effect)
         self.assertEqual(row.reconciliation_error,'MTN_TEST_SCENARIO_UNSUPPORTED')
         self.assertEqual(row.sandbox_context['mtn_diagnostics']['last']['stage'],'SUBMISSION_VALIDATION')
+        self.assertEqual(submission_assessment(row)['finding'],'NEVER_SUBMITTED')
 
     def test_2250_repayment_against_5250_applies_once_across_attempts(self):
         quote = create_quote(self.owner,self.meter.pk,'5000','LOAN')

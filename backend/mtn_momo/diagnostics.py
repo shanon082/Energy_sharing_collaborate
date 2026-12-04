@@ -51,6 +51,8 @@ def test_scenario(value):
     """Official RequestToPay scenarios; return a label, never the payer number."""
     if not isinstance(value, str) or not value.isascii() or not value.isdigit() or not 10 <= len(value) <= 15:
         return 'UNAVAILABLE'
+    from mtn_momo.currency_mapping import SANDBOX_PHONE_ALIASES
+    value = SANDBOX_PHONE_ALIASES.get(value, value)
     if value in {'56733123453', '46733123499'}:
         return 'ORDINARY_SUCCESS'
     scenarios = ['FAILED', 'REJECTED', 'EXPIRED', 'ONGOING', 'DELAYED', 'PAYER_NOT_FOUND',

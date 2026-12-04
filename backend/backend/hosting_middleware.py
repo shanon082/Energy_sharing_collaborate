@@ -73,6 +73,7 @@ class FreeTestingMiddleware:
             and request.method == "POST" and (path in {
                 "/api/v1/sandbox/quotes/", "/api/v1/sandbox/loans/", "/api/v1/sandbox/payments/",
                 "/api/v1/sandbox/assessment/",
+                "/api/momo/payments/", "/api/v1/momo/payments/", "/api/momo/callback/", "/api/v1/momo/callback/",
                 "/api/v1/meter/sandbox-meter-enrollment/"
             } or re.fullmatch(r"/api/v1/sandbox/payments/[0-9a-fA-F-]{36}/(?:retry/)?", path)))
         local_metadata = path in {

@@ -93,7 +93,7 @@ def checkout_info(intent):
     winner = root.fulfilled_by if root and root.fulfilled_by_id else None
     additional = bool(intent.status == 'SETTLED' and winner and winner.pk != intent.pk)
     replaced = bool(checkout and SandboxCheckout.objects.filter(replaces=checkout).exists())
-    mapped = bool((intent.sandbox_context or {}).get('authorization_policy') == 'UGX-MTN-TEST-AUTH-v1')
+    mapped = bool((intent.sandbox_context or {}).get('authorization_policy') in {'UGX-MTN-TEST-AUTH-v1', 'UGX-MTN-NUMERIC-MAP-v2'})
     return {'expires_at': deadline(intent).isoformat(), 'expired': expired,
         'state': 'LOCAL_INITIATION_CANCELLED' if cancelled else 'EXPIRED' if expired else 'OPEN',
         'classification': classification(intent), 'provider_cancelled': False,
@@ -105,7 +105,7 @@ def checkout_info(intent):
         'message': 'Additional successful test authorization retained for review; this operation was already fulfilled. No second financial effect.' if additional else
             'This operation was fulfilled by another attempt. This unsubmitted replacement was closed locally.' if cancelled and checkout.closure_reason == 'OPERATION_ALREADY_FULFILLED' else
             'Checkout expired before submission. No provider request was sent.' if cancelled and intent.status == 'PENDING' else
-            'Checkout expired. Confirmation was not received.' if expired and intent.status == 'PENDING' else
+            'Cancelled — confirmation timeout' if expired and intent.status == 'PENDING' else
             'Waiting for the confirmed payment outcome.' if intent.status == 'PENDING' else 'Provider outcome recorded.'}
 
 
@@ -161,14 +161,14 @@ def retry_checkout(owner, reference, data):
     require_mtn_sandbox()
     MTNSandbox()  # configuration only, no external I/O
     if (not {'client_request_id', 'accept_test_terms'}.issubset(data)
-            or set(data) - {'client_request_id', 'accept_test_terms', 'msisdn'}
+            or set(data) - {'client_request_id', 'accept_test_terms', 'msisdn', 'payer_msisdn'}
             or data.get('accept_test_terms') is not True):
         raise ValidationError({'code': 'CHECKOUT_RETRY_CONSENT_REQUIRED', 'message': 'Explicitly accept a new test authorization while the earlier attempt remains under review.'})
     key = request_uuid(data.get('client_request_id'))
     original = PaymentIntent.objects.filter(owner=owner, provider='MTN_SANDBOX', provider_reference=reference).first()
     if not original:
         raise NotFound('Sandbox checkout not found.')
-    payer = test_msisdn(data.get('msisdn', (original.sandbox_context or {}).get('msisdn')))
+    payer = test_msisdn(data.get('payer_msisdn', data.get('msisdn', (original.sandbox_context or {}).get('msisdn'))))
     expire_checkout(original.pk)
     with transaction.atomic():
         User.objects.select_for_update().get(pk=owner.pk)
@@ -204,13 +204,15 @@ def retry_checkout(owner, reference, data):
             amount=source.amount, currency=source.currency, environment=source.environment,
             terms=source.quote.terms, terms_hash=source.quote.terms_hash, expires_at=source.quote.expires_at)
         ref = uuid.uuid4(); instruction_id = uuid.uuid4(); now = timezone.now()
-        context = {**original.sandbox_context, 'instruction_id': str(instruction_id), 'replaces_reference': str(reference),
+        from mtn_momo.currency_mapping import MAPPING_POLICY, provider_msisdn
+        context = {**original.sandbox_context, 'authorization_policy': MAPPING_POLICY, 'currency': 'UGX',
+            'provider_payer_msisdn': provider_msisdn(payer, 'sandbox'), 'instruction_id': str(instruction_id), 'replaces_reference': str(reference),
             'operation_reference': str(root.intent.provider_reference), 'retry_consent_at': now.isoformat(),
             'checkout_submission_proof': SUBMISSION_PROOF, 'msisdn': payer}
-        for field in ('mtn_submission_credentials', 'mtn_diagnostics'):
+        for field in ('mtn_submission_credentials', 'mtn_diagnostics', 'mtn_reconciliation_review'):
             context.pop(field, None)  # Provenance belongs to this attempt's I/O.
-        intent = PaymentIntent.objects.create(owner=owner, purpose=original.purpose, amount=original.amount,
-            currency=original.currency, provider=original.provider, provider_reference=ref,
+        intent = PaymentIntent.objects.create(owner=owner, purpose=original.purpose, amount=source.amount, payer_msisdn=payer,
+            currency='UGX', provider=original.provider, provider_reference=ref,
             provider_external_id=f'sandbox-{original.purpose.lower()}-{ref}', client_request_id=key,
             sandbox_quote=quote, meter_id=original.meter_id, sandbox_loan_id=original.sandbox_loan_id,
             sandbox_context=context, initiated_at=now, reconcile_after=now, submission_state='NEW')

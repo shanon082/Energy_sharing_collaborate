@@ -14,7 +14,7 @@ test('client 299/300-second display never authorizes retry or changes provider o
  assert.equal(checkoutCountdown(row,initial+299000),1);assert.equal(checkoutCountdown(row,initial+300000),0);
  assert.ok(paymentConflictReason([row],'PURCHASE',7,undefined,initial+299000));
  assert.equal(paymentConflictReason([row],'PURCHASE',7,undefined,initial+300000),null);
- assert.equal(paymentStatusMessage(row,initial+300000),'Checkout expired. Confirmation was not received.');
+ assert.equal(paymentStatusMessage(row,initial+300000),'Cancelled — confirmation timeout');
  assert.equal(row.checkout.expired,false);assert.equal(row.status,'PENDING');
  assert.equal(paymentConflictReason([row],'PURCHASE',8),null);
  assert.equal(paymentConflictReason([row],'LOAN_REPAYMENT',undefined,'other-loan'),null);
@@ -45,4 +45,15 @@ test('bounded reads and stalled response bodies reject instead of leaving loadin
  await assert.rejects(withRequestDeadline(value=>{signal=value;return new Promise(()=>{});},5),RequestTimeout);
  assert.equal(signal.aborted,true);
  assert.equal(await withRequestDeadline(async()=>42,100),42);
+});
+
+test('held provider evidence is separate from the cancelled checkout and is not polled automatically',()=>{
+ const row=parseTestPayment({...base,reconciliation:{state:'REVIEW_REQUIRED',automatic:false,reason:'UNKNOWN_REFERENCE_LOOKUP_LIMIT'},
+  checkout:{...base.checkout,expired:true,state:'EXPIRED'}});
+ assert.equal(paymentStatusMessage(row),'Cancelled — confirmation timeout');
+ assert.equal(paymentConflictReason([row],'PURCHASE',7),null);
+ assert.equal(paymentStatusMethod(row,Date.now()+86400000),'GET');
+ assert.equal(nextPaymentToPoll([row],new Map()),undefined);
+ assert.equal(paymentStatusMessage({...row,status:'SETTLED'}),'Payment completed');
+ assert.throws(()=>parseTestPayment({...row,reconciliation:{state:'SUCCESS',automatic:true}}));
 });

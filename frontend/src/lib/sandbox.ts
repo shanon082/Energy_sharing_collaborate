@@ -1,7 +1,8 @@
 /** Currency-isolated test contract, shared by Next.js and Capacitor. */
+export type MappingPolicy = "UGX-MTN-TEST-AUTH-v1" | "UGX-MTN-NUMERIC-MAP-v2";
 export type TestCurrency = "EUR" | "UGX";
 export type TestEnvironment = "MTN_SANDBOX" | "UGX_DEMO";
-export type SandboxCapabilities = { enabled: boolean; loans: boolean; purchases: boolean; repayments: boolean; currency?: TestCurrency; environment?: TestEnvironment; provider?: "MTN_SANDBOX" | "LOCAL_DEMO"; paymentMessage?: string; loanMessage?: string; purchaseMessage?: string; repaymentMessage?: string; newPaymentsPaused?: boolean; labEnabled?: boolean; labEnvironment?: "SANDBOX" | "UGX_DEMO"; loanCurrency?: TestCurrency; loanEnvironment?: TestEnvironment; authorizationPolicy?: "UGX-MTN-TEST-AUTH-v1"; energyEnvironment?: "SANDBOX" };
+export type SandboxCapabilities = { enabled: boolean; loans: boolean; purchases: boolean; repayments: boolean; currency?: TestCurrency; environment?: TestEnvironment; provider?: "MTN_SANDBOX" | "LOCAL_DEMO"; paymentMessage?: string; loanMessage?: string; purchaseMessage?: string; repaymentMessage?: string; newPaymentsPaused?: boolean; labEnabled?: boolean; labEnvironment?: "SANDBOX" | "UGX_DEMO"; loanCurrency?: TestCurrency; loanEnvironment?: TestEnvironment; authorizationPolicy?: MappingPolicy; energyEnvironment?: "SANDBOX" };
 export const NO_SANDBOX: SandboxCapabilities = { enabled: false, loans: false, purchases: false, repayments: false };
 export function sandboxCapabilities(raw: unknown): SandboxCapabilities {
   if (!raw || typeof raw !== "object") return { ...NO_SANDBOX };
@@ -9,8 +10,8 @@ export function sandboxCapabilities(raw: unknown): SandboxCapabilities {
   const demo = row.currency === "UGX" && row.environment === "UGX_DEMO" && row.provider === "LOCAL_DEMO";
   const authorization = row.authorization && typeof row.authorization === 'object' ? row.authorization as Record<string, unknown> : null;
   const mapped = row.currency === 'UGX' && row.environment === 'UGX_DEMO' && row.provider === 'MTN_SANDBOX'
-    && authorization?.policy === 'UGX-MTN-TEST-AUTH-v1' && authorization.provider === 'MTN_SANDBOX'
-    && authorization.currency === 'EUR' && authorization.amount === '1.00' && authorization.no_real_money === true && authorization.energy_environment === 'SANDBOX';
+    && (authorization?.policy === 'UGX-MTN-TEST-AUTH-v1' && authorization.amount === '1.00' || authorization?.policy === 'UGX-MTN-NUMERIC-MAP-v2' && authorization.amount_mode === 'SAME_NUMERIC_AMOUNT' && authorization.business_currency === 'UGX') && authorization.provider === 'MTN_SANDBOX'
+    && authorization.currency === 'EUR' && authorization.no_real_money === true && authorization.energy_environment === 'SANDBOX';
   const mtn = row.currency === "EUR" && row.provider === "MTN_SANDBOX" && (row.environment === undefined || row.environment === "MTN_SANDBOX");
   if (row.enabled !== true || (!demo && !mtn && !mapped) || row.physical_delivery !== false) return { ...NO_SANDBOX };
   const lab = row.ac_lab && typeof row.ac_lab === "object" ? row.ac_lab as Record<string, unknown> : null;
@@ -26,10 +27,12 @@ export function sandboxCapabilities(raw: unknown): SandboxCapabilities {
   const newPaymentsPaused = row.new_payments_paused === true;
   const loanMessage = message(reasons.loan) ?? ((mtn || mapped) && row.loans !== true && !ugxLoans
     ? ugxContract ? 'UGX loan applications are disabled by the server. Existing loans remain readable.' : 'This backend has not advertised the UGX lending contract. Deploy the matching backend; legacy EUR loans are disabled.' : undefined);
-  const purchaseMessage = message(reasons.purchase);
-  const repaymentMessage = message(reasons.repayment);
-  return { enabled: true, ...(loanMessage ? {loanMessage} : {}), ...(purchaseMessage ? {purchaseMessage} : {}), ...(repaymentMessage ? {repaymentMessage} : {}), ...(newPaymentsPaused ? {newPaymentsPaused: true} : {}), ...(ugxContract ? {loanCurrency: 'UGX', loanEnvironment: 'UGX_DEMO'} as const : {}), ...(lab ? {labEnabled: labValid && lab.enabled === true, labEnvironment} : {}), loans: lending ? ugxLoans : row.loans === true, purchases: !newPaymentsPaused && row.purchases === true, repayments: !newPaymentsPaused && row.repayments === true,
-    ...(mapped ? {currency: "UGX", environment: "UGX_DEMO", provider: "MTN_SANDBOX", authorizationPolicy: "UGX-MTN-TEST-AUTH-v1", energyEnvironment: "SANDBOX"} as const : demo ? { currency: "UGX", environment: "UGX_DEMO", provider: "LOCAL_DEMO" } as const : { currency: "EUR", environment: "MTN_SANDBOX", provider: "MTN_SANDBOX" } as const),
+  const legacyCollections = !demo && (!mapped || authorization?.policy !== "UGX-MTN-NUMERIC-MAP-v2");
+  const unavailable = legacyCollections ? "Payments are temporarily unavailable. Your saved receipts remain available." : undefined;
+  const purchaseMessage = message(reasons.purchase) ?? unavailable;
+  const repaymentMessage = message(reasons.repayment) ?? unavailable;
+  return { enabled: true, ...(loanMessage ? {loanMessage} : {}), ...(purchaseMessage ? {purchaseMessage} : {}), ...(repaymentMessage ? {repaymentMessage} : {}), ...(newPaymentsPaused ? {newPaymentsPaused: true} : {}), ...(ugxContract ? {loanCurrency: 'UGX', loanEnvironment: 'UGX_DEMO'} as const : {}), ...(lab ? {labEnabled: labValid && lab.enabled === true, labEnvironment} : {}), loans: lending ? ugxLoans : row.loans === true, purchases: !legacyCollections && !newPaymentsPaused && row.purchases === true, repayments: !legacyCollections && !newPaymentsPaused && row.repayments === true,
+    ...(mapped ? {currency: "UGX", environment: "UGX_DEMO", provider: "MTN_SANDBOX", authorizationPolicy: authorization!.policy as MappingPolicy, energyEnvironment: "SANDBOX"} as const : demo ? { currency: "UGX", environment: "UGX_DEMO", provider: "LOCAL_DEMO" } as const : { currency: "EUR", environment: "MTN_SANDBOX", provider: "MTN_SANDBOX" } as const),
     ...(typeof row.payment_message === "string" && row.payment_message ? { paymentMessage: row.payment_message } : {}) };
 }
 export interface SandboxClient { get<T>(path: string): Promise<T>; post<T>(path: string, body: unknown): Promise<T> }
@@ -37,7 +40,7 @@ export type TestMeter = { label?: string; status?: string; id: number; meter_num
 export type Assessment = { owner_id?: number; meter_id?: number | null; minimum_score?: number; assessment_id?: number | null; evidence_updated_at?: string | null; eligible: boolean; reason: string; starter: boolean; score: number | null; profile_score: number | null;
   factors: Record<string, number> | null; purchase_points: number | null; qualifying_billed_eur?: string; qualifying_billed_test?: string | null; maximum: string | null; policy_id: string;
   assessment_status?: "PENDING" | "READY" | "UNAVAILABLE"; label?: string; provider?: string; assessed_at?: string | null; scoring_policy_version?: string; categories?: Record<string, string> | null };
-export type TestAuthorization = {policy: "UGX-MTN-TEST-AUTH-v1"; provider: "MTN_SANDBOX"; currency: "EUR"; amount: "1.00"; no_real_money: true};
+export type TestAuthorization = {policy: MappingPolicy; provider: "MTN_SANDBOX"; currency: "EUR"; amount?: "1.00"; amount_mode?: "SAME_NUMERIC_AMOUNT"; business_currency?: "UGX"; no_real_money: true};
 export type TestPolicy = { authorization?: TestAuthorization; repayment_message?: string; energy_environment?: string; id: string; currency?: TestCurrency; environment?: TestEnvironment; minimum: string; maximum: string; starter_limit: string; interest_percent: string; fee: string;
   rate_per_kwh: string | null; pricing_source?: string; due_days: number; penalty_percent: string; rounding: string; purchase_per_point: string; purchase_score_cap: number; score_threshold: number };
 export type PricingStatus = { available: boolean; message: string; revision?: string; tariff_code?: string };
@@ -50,10 +53,10 @@ export type TestQuote = { id: string; terms_hash: string; expires_at: string; te
 export type TestLoan = { repayment_available?: boolean; repayment_message?: string; energy_environment?: string | null; currency: TestCurrency; environment: TestEnvironment; id: string; client_request_id: string; meter_id: number; status: "DISBURSED" | "COMPLETED" | "REJECTED";
   reason: string; principal: string; total_due: string; outstanding: string; due_at: string; created_at?: string; closed_at: string | null;
   applied_repayments?: string; allocation_id: number | null; allocated_kwh: string | null; terms: TestTerms; assessment: Assessment };
-export type ProviderReceipt = {reference: string; external_id: string; transaction_id: string | null; amount: string; currency: "EUR"; environment: "MTN_SANDBOX"; status: "PENDING" | "FAILED" | "SETTLED"; purpose: "TEST_AUTHORIZATION"; no_real_money: true};
+export type ProviderReceipt = {reference: string; external_id: string; transaction_id: string | null; amount: string; currency: "EUR"; environment: "MTN_SANDBOX"; status: "PENDING" | "FAILED" | "SETTLED"; purpose: "TEST_AUTHORIZATION" | "SANDBOX_COLLECTION"; no_real_money: true};
 export type TestCheckout = { expires_at: string; expired: boolean; state: "OPEN" | "EXPIRED" | "LOCAL_INITIATION_CANCELLED"; classification: string; provider_cancelled: false;
   operation_reference: string; replaces_reference: string | null; fulfilled_reference: string | null; business_effect: "NONE" | "FULFILLED" | "ADDITIONAL_AUTHORIZATION_REVIEW"; retry_available: boolean; message: string };
-export type TestPayment = { checkout?: TestCheckout; authorization_policy?: "UGX-MTN-TEST-AUTH-v1"; instruction_id?: string; provider_receipt?: ProviderReceipt; pricing?: TariffPricing; currency: TestCurrency; environment: TestEnvironment; provider?: "MTN_SANDBOX" | "LOCAL_DEMO";
+export type TestPayment = { reconciliation?: {state: 'AUTOMATIC' | 'REVIEW_REQUIRED' | 'RESOLVED'; automatic: boolean; reason: string | null}; checkout?: TestCheckout; authorization_policy?: MappingPolicy; instruction_id?: string; provider_receipt?: ProviderReceipt; pricing?: TariffPricing; currency: TestCurrency; environment: TestEnvironment; provider?: "MTN_SANDBOX" | "LOCAL_DEMO";
   demo_eligible_at?: string | null; server_time?: string; observed_at?: number; reference: string; client_request_id: string; purpose: string; status: "PENDING" | "SETTLED" | "FAILED";
   amount: string; meter_id: number; loan_id: string | null; billed: string | null; residual: string | null; applied: string | null; excess: string | null;
   allocation_id?: number | null; allocated_kwh: string | null; initiated_at: string; settled_at: string | null; submission_state: string; reconciliation_error: string; next_check_at: string };
@@ -86,7 +89,7 @@ export function parseStoredDemoAssessment(value: unknown, expected?: { owner: nu
 export function testAmount(value: string): boolean { return /^\d{1,5}(?:\.\d{1,2})?$/.test(value) && Number(value) > 0 && Number(value) <= 10000; }
 export function testDemoAmount(value: string): boolean { return /^[0-9]{1,7}$/.test(value) && Number(value) > 0 && Number(value) <= 1000000; }
 export function testMoney(value: string | null | undefined, currency: TestCurrency = "EUR"): string {
-  return value === null || value === undefined ? "Unavailable" : `${currency === "UGX" ? "UGX" : "EUR TEST"} ${value}`;
+  return value === null || value === undefined ? "Unavailable" : (currency === "UGX" ? new Intl.NumberFormat("en-UG", {style: "currency", currency: "UGX", currencyDisplay: "code", maximumFractionDigits: 0}).format(Number(value)).replace(/\u00a0/g, " ") : `EUR TEST ${value}`);
 }
 function validDomain(row: Record<string, unknown>): boolean {
   return (row.currency === "EUR" && row.environment === "MTN_SANDBOX") ||
@@ -100,6 +103,7 @@ export function demoCountdown(row: TestPayment, now = Date.now()): number | null
 /** Both clients poll Django. Elapsed time never constitutes a successful payment. */
 export function paymentStatusMethod(row: TestPayment, now = Date.now()): "GET" | "POST" {
   if (row.status !== "PENDING") return "GET";
+  if (row.reconciliation?.state === 'REVIEW_REQUIRED') return 'GET';
   if (row.checkout?.state === 'LOCAL_INITIATION_CANCELLED') return 'GET';
   if (row.provider === "LOCAL_DEMO" && row.environment === "UGX_DEMO") return demoCountdown(row, now) === 0 ? "POST" : "GET";
   const next = Date.parse(row.next_check_at);
@@ -109,7 +113,7 @@ export function paymentStatusMethod(row: TestPayment, now = Date.now()): "GET" |
 export function paymentStatusMessage(row: TestPayment, now = Date.now()): string {
   if (row.status === 'SETTLED') return 'Payment completed';
   if (row.status === 'FAILED') return 'Payment failed';
-  if (checkoutExpired(row, now)) return 'Checkout expired. Confirmation was not received.';
+  if (checkoutExpired(row, now)) return 'Cancelled — confirmation timeout';
   if (row.checkout?.state === 'LOCAL_INITIATION_CANCELLED') return 'Checkout closed; no new payment was submitted';
   if (row.reconciliation_error || row.submission_state === 'OUTCOME_UNKNOWN')
     return 'Confirmation unavailable; checking the saved reference';
@@ -120,7 +124,7 @@ export function canClearRecoveredRetry(row: { status: string; checkout?: TestChe
   return row !== null && (["SETTLED", "FAILED", "DISBURSED", "COMPLETED", "REJECTED"].includes(row.status)
     || row.status === 'PENDING' && (row.checkout?.state === 'LOCAL_INITIATION_CANCELLED' || row.checkout?.expired === true));
 }
-export function testPhone(value: string): boolean { return value === '56733123453' || /^467331234(?:5[0-9]|6[0-4]|99)$/.test(value); }
+export function testPhone(value: string): boolean { return /^(?:07[0-9]{8}|2567[0-9]{8})$/.test(value.trim()) || value === '56733123453' || /^467331234(?:5[0-9]|6[0-4]|99)$/.test(value); }
 export function parseTestPayment(value: unknown): TestPayment {
   const row = obj(value);
   if (row.environment === "MTN_SANDBOX" && row.provider !== undefined && row.provider !== "MTN_SANDBOX")
@@ -130,12 +134,13 @@ export function parseTestPayment(value: unknown): TestPayment {
     typeof row.amount !== "string" || !/^\d+(?:\.\d+)?$/.test(row.amount) || !Number.isSafeInteger(row.meter_id)) throw new Error("Invalid sandbox receipt; no UGX conversion is available.");
   if (row.environment === 'UGX_DEMO' && row.provider === 'MTN_SANDBOX') {
     const provider = obj(row.provider_receipt);
-    if (row.authorization_policy !== 'UGX-MTN-TEST-AUTH-v1' || typeof row.instruction_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(row.instruction_id)
+    const legacy = row.authorization_policy === 'UGX-MTN-TEST-AUTH-v1';
+    if ((!legacy && row.authorization_policy !== 'UGX-MTN-NUMERIC-MAP-v2') || typeof row.instruction_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(row.instruction_id)
         || !/^[0-9]+(?:\.0+)?$/.test(String(row.amount)) || Number(row.amount) > 1000000 || Number(row.amount) <= 0
-        || provider.currency !== 'EUR' || provider.environment !== 'MTN_SANDBOX' || !['1', '1.0', '1.00'].includes(String(provider.amount))
-        || provider.reference !== row.reference || provider.status !== row.status || provider.purpose !== 'TEST_AUTHORIZATION' || provider.no_real_money !== true
+        || provider.currency !== 'EUR' || provider.environment !== 'MTN_SANDBOX' || !(legacy ? ['1', '1.0', '1.00'].includes(String(provider.amount)) : Number(provider.amount) === Number(row.amount))
+        || provider.reference !== row.reference || provider.status !== row.status || provider.purpose !== (legacy ? 'TEST_AUTHORIZATION' : 'SANDBOX_COLLECTION') || provider.no_real_money !== true
         || (row.status === 'SETTLED' && (typeof provider.transaction_id !== 'string' || !provider.transaction_id)))
-      throw new Error('UGX test authorization does not match its separate EUR provider receipt.');
+      throw new Error('UGX payment does not match its verified sandbox provider mapping.');
   } else if (row.environment === "UGX_DEMO" && (row.provider !== "LOCAL_DEMO" ||
     !/^[0-9]+(?:\.0+)?$/.test(row.amount as string) || Number(row.amount) > 1000000 || Number(row.amount) <= 0 || typeof row.server_time !== "string" || !Number.isFinite(Date.parse(row.server_time)) ||
     typeof row.demo_eligible_at !== "string" || !Number.isFinite(Date.parse(row.demo_eligible_at)) ||
@@ -148,6 +153,11 @@ export function parseTestPayment(value: unknown): TestPayment {
         || typeof checkout.operation_reference !== 'string' || typeof checkout.retry_available !== 'boolean' || typeof checkout.message !== 'string'
         || !['NONE', 'FULFILLED', 'ADDITIONAL_AUTHORIZATION_REVIEW'].includes(String(checkout.business_effect)))
       throw new Error('Checkout status is unreadable. Refresh its authoritative server record.');
+  }
+  if (row.reconciliation !== undefined) {
+    const review = obj(row.reconciliation);
+    if (!['AUTOMATIC','REVIEW_REQUIRED','RESOLVED'].includes(String(review.state)) || typeof review.automatic !== 'boolean')
+      throw new Error('Reconciliation status is unreadable. Refresh its server record.');
   }
   return { ...row, observed_at: Date.now() } as TestPayment;
 }
@@ -177,7 +187,7 @@ export function isActiveCheckout(row: TestPayment, now = Date.now()): boolean {
 
 /** Prefer current checkouts; rotate older evidence fairly instead of polling index zero. */
 export function nextPaymentToPoll(payments: TestPayment[], nextAttempt: Map<string, number>, now = Date.now()): TestPayment | undefined {
-  return payments.filter(row => row.status === 'PENDING' && row.checkout?.state !== 'LOCAL_INITIATION_CANCELLED'
+  return payments.filter(row => row.status === 'PENDING' && row.reconciliation?.state !== 'REVIEW_REQUIRED' && row.checkout?.state !== 'LOCAL_INITIATION_CANCELLED'
     && now >= (nextAttempt.get(row.reference) ?? 0)).sort((a,b) =>
       Number(isActiveCheckout(b,now))-Number(isActiveCheckout(a,now))
       || (nextAttempt.get(a.reference) ?? 0)-(nextAttempt.get(b.reference) ?? 0)

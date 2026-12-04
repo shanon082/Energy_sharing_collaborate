@@ -22,6 +22,8 @@ async function forwardToBackend(
   if (contentType) {
     headers["Content-Type"] = contentType;
   }
+  const idempotencyKey = req.headers.get("idempotency-key");
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
   if (token) {
     headers.Authorization = `Bearer ${token}`;
   }

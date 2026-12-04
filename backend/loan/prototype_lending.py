@@ -34,7 +34,7 @@ def lending_policy():
                repayment_mapping='UNAVAILABLE', repayment_message=REPAYMENT_MESSAGE)
     from backend.ugx_authorization import enabled as authorization_enabled, POLICY
     if authorization_enabled():
-        cfg.update(repayment_mapping=POLICY, repayment_message='Test repayment—no real money. A fixed EUR1 MTN sandbox authorization is recorded separately; it is not an exchange rate.')
+        cfg.update(repayment_mapping=POLICY, repayment_message='MTN sandbox repayment: no real money. The full UGX amount is mapped numerically to EUR only at the provider boundary.')
     from backend.ugx_authorization import missing_required_authorization
     if missing_required_authorization():
         cfg['repayment_message'] = 'UGX test repayment authorization is disabled by server configuration.'

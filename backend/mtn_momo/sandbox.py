@@ -1,5 +1,4 @@
 """Real HTTPS MTN sandbox adapter. No fake success or currency conversion."""
-import re
 import uuid
 from decimal import Decimal
 import requests
@@ -41,16 +40,11 @@ def configured(*, recovery=False):
 
 
 def test_msisdn(value):
-    value = str(value or "").strip()
-    supported = {
-        "56733123453",  # documented successful scenario
-        "46733123450", "46733123451", "46733123452", "46733123453",
-        "46733123454", "46733123499",
-        *(str(value) for value in range(46733123455, 46733123465)),
-    }
-    if not re.fullmatch(r"[0-9]{10,15}", value) or value not in supported:
-        raise PaymentSettlementError("Use a documented MTN sandbox test MSISDN; real mobile numbers are not accepted.")
-    return value
+    from mtn_momo.currency_mapping import normalize_msisdn
+    try:
+        return normalize_msisdn(value, sandbox=True)
+    except ValueError as exc:
+        raise PaymentSettlementError(str(exc)) from None
 
 
 class MTNSandbox:
@@ -115,15 +109,23 @@ class MTNSandbox:
             except PaymentSettlementError:
                 self.observe('SUBMISSION_VALIDATION', code='MTN_TEST_SCENARIO_UNSUPPORTED')
                 raise SandboxProviderError('MTN_TEST_SCENARIO_UNSUPPORTED') from None
+            from mtn_momo.currency_mapping import provider_terms, MAPPING_POLICY
+            if (intent.sandbox_context or {}).get('authorization_policy') == MAPPING_POLICY:
+                from transactions.ugx_authorization import validate_instruction
+                validate_instruction(intent)
+            amount, currency, payer = provider_terms(intent)
             headers = {**self.headers(), "X-Reference-Id": str(intent.provider_reference)}
+            if self.cfg.get('CALLBACK_URL'):
+                headers['X-Callback-Url'] = self.cfg['CALLBACK_URL']
             response = requests.post(BASE_URL + "/collection/v1_0/requesttopay", headers=headers,
-                json={"amount": str(intent.amount), "currency": "EUR", "externalId": intent.provider_external_id,
+                json={"amount": amount, "currency": currency, "externalId": intent.provider_external_id,
                       "payer": {"partyIdType": "MSISDN", "partyId": payer},
                       "payerMessage": "SANDBOX NO REAL MONEY", "payeeNote": "EnergyFlex test " + intent.purpose},
                 timeout=HTTP_TIMEOUT, allow_redirects=False)
             self.observe('SUBMISSION', http_status=response.status_code,
                          status='PENDING' if response.status_code == 202 else 'UNKNOWN',
                          code='NONE' if response.status_code == 202 else 'MTN_SUBMISSION_HTTP')
+            self.last_diagnostic.update(request_reference=headers['X-Reference-Id'], provider_amount=amount, provider_currency=currency)
             if response.status_code != 202:
                 self.last_diagnostic['provider_error_code'] = http_provider_code(response)
             return "ACCEPTED" if response.status_code == 202 else "OUTCOME_UNKNOWN"
@@ -138,8 +140,9 @@ class MTNSandbox:
         require_mtn_sandbox(recovery=self.recovery)
         self.cfg, self.credential_scope = select_status_config(intent, self.cfg,
             getattr(settings, 'MTN_SANDBOX_RECOVERY_CONFIGS', []))
+        lookup_reference = str(intent.provider_reference)
         try:
-            response = requests.get(BASE_URL + "/collection/v1_0/requesttopay/" + str(intent.provider_reference),
+            response = requests.get(BASE_URL + "/collection/v1_0/requesttopay/" + lookup_reference,
                 headers=self.headers(), timeout=HTTP_TIMEOUT, allow_redirects=False)
             if response.status_code != 200:
                 self.observe('STATUS_LOOKUP', http_status=response.status_code, code='MTN_STATUS_HTTP')
@@ -175,4 +178,6 @@ class MTNSandbox:
             self.observe('STATUS_LOOKUP', http_status=200, code='MTN_STATUS_SCHEMA')
             return {"status": "UNKNOWN"}
         finally:
+            if self.last_diagnostic['stage'] == 'STATUS_LOOKUP':
+                self.last_diagnostic['lookup_reference'] = lookup_reference
             record(intent, self.last_diagnostic)

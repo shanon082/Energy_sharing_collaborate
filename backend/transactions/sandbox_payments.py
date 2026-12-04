@@ -22,7 +22,7 @@ from transactions.payment_settlement import PaymentSettlementError, settle_from_
 def create_payment(owner, data):
     require_sandbox()
     currency, environment, provider = test_domain()
-    from backend.ugx_authorization import enabled as authorization_enabled, PROVIDER_AMOUNT, POLICY
+    from backend.ugx_authorization import enabled as authorization_enabled, POLICY
     from transactions.ugx_authorization import instruction_for, create_instruction, AUTHORIZATION, digest
     mapped = authorization_enabled()
     demo = provider == LOCAL_DEMO
@@ -34,7 +34,9 @@ def create_payment(owner, data):
         require_mtn_sandbox()
         MTNSandbox()  # fail before recording/collection when credentials are absent
     key = request_uuid(data.get("client_request_id"))
-    msisdn = None if demo else test_msisdn(data.get("msisdn"))
+    msisdn = None if demo else test_msisdn(data.get("payer_msisdn", data.get("msisdn")))
+    if 'scenario' in data or 'sandbox_scenario' in data:
+        raise ValidationError({'message': 'Payment outcomes are determined by MTN from the payer number.'})
     purpose = data.get("purpose")
     if purpose not in {"PURCHASE", "LOAN_REPAYMENT"}:
         raise ValidationError({"purpose": "Use PURCHASE or LOAN_REPAYMENT."})
@@ -50,6 +52,7 @@ def create_payment(owner, data):
             recorded_binding = str(prior.sandbox_quote_id) if purpose == "PURCHASE" else str(prior.sandbox_loan_id)
             if (prior.owner_id != owner.pk or prior.provider != provider or prior.purpose != purpose
                     or expected_binding != recorded_binding or prior.sandbox_context.get("msisdn") != msisdn
+                    or (data.get("amount") is not None and money(data["amount"], "UGX" if instruction_for(prior) else prior.currency) != (instruction_for(prior).amount if instruction_for(prior) else prior.amount))
                     or (purpose == "LOAN_REPAYMENT" and money(data.get("amount"), "UGX" if instruction_for(prior) else prior.currency) != (instruction_for(prior).amount if instruction_for(prior) else prior.amount))
                     or (purpose == "PURCHASE" and data.get("terms_hash") != prior.sandbox_quote.terms_hash)):
                 raise ValidationError({"code": "REQUEST_ID_CONFLICT"})
@@ -64,6 +67,8 @@ def create_payment(owner, data):
             if PaymentIntent.objects.filter(sandbox_quote=quote).exists():
                 raise ValidationError({"code": "QUOTE_ALREADY_USED"})
             amount = quote.amount
+            if data.get('amount') is not None and money(data['amount'], quote.currency) != amount:
+                raise ValidationError({'amount': 'The payment amount must match the accepted quote.'})
         else:
             try:
                 loan = SandboxLoan.objects.select_for_update().get(pk=uuid.UUID(str(data.get("loan_id"))), owner=owner)
@@ -94,15 +99,18 @@ def create_payment(owner, data):
         from transactions.checkouts import payment_conflicts, ensure_checkout, SUBMISSION_PROOF
         payment_conflicts(owner, purpose=purpose, meter_id=quote.meter_id, loan_id=loan.pk if loan else None,
                           new_operation=data.get('new_operation') is True and data.get('accept_test_terms') is True)
+        if mapped and amount < 100:
+            raise ValidationError({'amount': 'The minimum MTN payment is UGX 100.'})
+        from mtn_momo.currency_mapping import provider_msisdn
         reference = uuid.uuid4()
         now = timezone.now()
         eligible = now + timedelta(seconds=5) if demo else None
         instruction_id = uuid.uuid4() if mapped else None
-        intent = PaymentIntent.objects.create(owner=owner, purpose=purpose, amount=PROVIDER_AMOUNT if mapped else amount, currency='EUR' if mapped else currency, provider=provider,
+        intent = PaymentIntent.objects.create(owner=owner, purpose=purpose, amount=amount, currency=currency, payer_msisdn=msisdn or "", provider=provider,
             initiated_at=now, demo_eligible_at=eligible, reconcile_after=eligible or now,
             provider_reference=reference, provider_external_id=f"sandbox-{purpose.lower()}-{reference}",
             client_request_id=key, sandbox_quote=quote, meter=quote.meter if purpose == "PURCHASE" else None,
-            sandbox_loan=loan, sandbox_context={"version": 3 if mapped else 2 if demo else 1, **({"authorization_policy": POLICY, "instruction_id": str(instruction_id)} if mapped else {}), "currency": "EUR" if mapped else currency, "environment": "MTN_SANDBOX" if mapped else environment, "purpose": purpose, "owner_id": owner.pk,
+            sandbox_loan=loan, sandbox_context={"version": 4 if mapped else 2 if demo else 1, **({"authorization_policy": POLICY, "instruction_id": str(instruction_id), "provider_payer_msisdn": provider_msisdn(msisdn, "sandbox")} if mapped else {}), "currency": currency, "environment": "MTN_SANDBOX" if mapped else environment, "purpose": purpose, "owner_id": owner.pk,
                 "meter_id": quote.meter_id, "terms": quote.terms, "msisdn": msisdn, "checkout_submission_proof": SUBMISSION_PROOF}, submission_state="DEMO_PENDING" if demo else "NEW")
         if mapped:
             create_instruction(intent, quote, amount, instruction_id)
@@ -120,25 +128,27 @@ def validate_sandbox_evidence(intent, evidence):
     require_sandbox()
     require_mtn_sandbox(recovery=True)
     ctx = intent.sandbox_context or {}
+    from mtn_momo.currency_mapping import provider_terms
+    expected_amount, expected_currency, expected_payer = provider_terms(intent)
     failed = evidence.get('status') == 'FAILED'
     checks = (
         ('EVIDENCE_PROVIDER', intent.provider == 'MTN_SANDBOX' and evidence.get('provider') == 'MTN_SANDBOX'),
-        ('EVIDENCE_CURRENCY', intent.currency == 'EUR' and (evidence.get('currency') == 'EUR' or failed and evidence.get('currency') is None)),
+        ('EVIDENCE_CURRENCY', intent.currency in {'EUR', 'UGX'} and (evidence.get('currency') == expected_currency or failed and evidence.get('currency') is None)),
         ('EVIDENCE_REFERENCE', str(evidence.get('reference_id')) == str(intent.provider_reference)),
         ('EVIDENCE_EXTERNAL_ID', evidence.get('external_id') == intent.provider_external_id or failed and evidence.get('external_id') is None),
         ('EVIDENCE_SOURCE', ctx.get('purpose') == intent.purpose and ctx.get('owner_id') == intent.owner_id
-         and ctx.get('currency') == 'EUR' and ctx.get('environment') == 'MTN_SANDBOX'),
+         and ctx.get('currency') == intent.currency and ctx.get('environment') == 'MTN_SANDBOX'),
     )
     for code, matches in checks:
         if not matches:
             raise SandboxEvidenceError(code, 'Sandbox provider/reference/currency/purpose does not match.')
     try:
-        amount = intent.amount if failed and evidence.get('amount') is None else Decimal(str(evidence.get("amount")))
-        if not amount.is_finite() or amount != intent.amount:
+        amount = Decimal(expected_amount) if failed and evidence.get('amount') is None else Decimal(str(evidence.get("amount")))
+        if not amount.is_finite() or amount != Decimal(expected_amount):
             raise ValueError
     except (ValueError, ArithmeticError):
         raise SandboxEvidenceError('EVIDENCE_AMOUNT', "Sandbox amount does not match.") from None
-    if evidence.get("payer") != ctx.get("msisdn") and not (failed and evidence.get('payer') is None):
+    if evidence.get("payer") != expected_payer and not (failed and evidence.get('payer') is None):
         raise SandboxEvidenceError('EVIDENCE_PAYER', "Sandbox payer does not match.")
     if evidence.get("status") == "SUCCESS" and (not isinstance(evidence.get("transaction_id"), str) or not evidence["transaction_id"].strip()):
         raise SandboxEvidenceError('EVIDENCE_TRANSACTION_ID', "Sandbox successful status lacks a financial transaction identity; reconcile with MTN.")
@@ -216,7 +226,7 @@ def reconcile_sandbox_payment(intent_id, *, status_only=False, source='worker'):
     now = timezone.now()
     lease = uuid.uuid4()
     with transaction.atomic():
-        intent = PaymentIntent.objects.select_for_update().get(pk=intent_id, provider="MTN_SANDBOX", currency="EUR")
+        intent = PaymentIntent.objects.select_for_update().get(pk=intent_id, provider="MTN_SANDBOX", currency__in=["EUR", "UGX"])
         from transactions.checkouts import expire_locked, deadline, classification
         checkout = expire_locked(intent, now)
         if checkout and checkout.initiation_cancelled_at:
@@ -225,6 +235,9 @@ def reconcile_sandbox_payment(intent_id, *, status_only=False, source='worker'):
         if close_unsubmitted_replacement_locked(intent):
             return intent, False
         if intent.status != "PENDING" or (intent.reconcile_lease_until and intent.reconcile_lease_until > now):
+            return intent, False
+        from transactions.reconciliation_policy import hold_for_review_locked
+        if not status_only and hold_for_review_locked(intent, now):
             return intent, False
         if intent.reconcile_after > now and not status_only:
             return intent, False
@@ -286,7 +299,7 @@ def reconcile_sandbox_payment(intent_id, *, status_only=False, source='worker'):
                         diagnostics['last'] = event
                         if item['stage'] == 'SUBMISSION':
                             diagnostics.setdefault('submission', event)
-                        if item['stage'] in {'AUTHENTICATION', 'STATUS_LOOKUP'}:
+                        if item['stage'] in {'AUTHENTICATION', 'STATUS_LOOKUP', 'SUBMISSION_VALIDATION'}:
                             diagnostics[item['stage'].lower()] = event
                     context['mtn_diagnostics'] = diagnostics
                     observed.sandbox_context = context
@@ -323,4 +336,6 @@ def receipt(intent):
         "next_check_at": intent.reconcile_after.isoformat(), "pricing": (intent.sandbox_context or {}).get("terms", {}).get("pricing")}
 
     from transactions.ugx_authorization import business_receipt
+    from transactions.reconciliation_policy import review_info
+    result['reconciliation'] = review_info(intent)
     return business_receipt(intent, result)

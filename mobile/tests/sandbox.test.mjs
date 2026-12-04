@@ -7,7 +7,7 @@ import { parseMeters } from '../src/api/contracts.ts';
 
 test('sandbox actions fail closed on missing currency/provider/isolation; optional flags stay independent', () => {
   const good = { enabled: true, loans: true, purchases: true, repayments: true, currency: 'EUR', provider: 'MTN_SANDBOX', physical_delivery: false };
-  assert.deepEqual(sandboxCapabilities(good), { enabled: true, loans: true, purchases: true, repayments: true, currency: "EUR", environment: "MTN_SANDBOX", provider: "MTN_SANDBOX" });
+  assert.deepEqual(sandboxCapabilities(good), { enabled: true, loans: true, purchases: false, repayments: false, currency: "EUR", environment: "MTN_SANDBOX", provider: "MTN_SANDBOX", purchaseMessage: "Payments are temporarily unavailable. Your saved receipts remain available.", repaymentMessage: "Payments are temporarily unavailable. Your saved receipts remain available." });
   for (const raw of [undefined, { ...good, enabled: 'true' }, { ...good, currency: 'UGX' }, { ...good, provider: 'MTN_PRODUCTION' }, { ...good, physical_delivery: true }])
     assert.deepEqual(sandboxCapabilities(raw), NO_SANDBOX);
   assert.equal(sandboxCapabilities({ ...good, purchases: 'true' }).purchases, false);
@@ -63,7 +63,7 @@ test('demo countdown cannot settle and validates server deadlines despite clock 
   assert.throws(() => parseTestPayment({ ...raw, amount: '1003.50' }));
   assert.throws(() => parseTestPayment({ ...raw, demo_eligible_at: '2026-01-01T00:00:04Z' }));
   assert.throws(() => parseTestPayment({ ...raw, initiated_at: 'invalid' }));
-  assert.equal(testMoney('1003', 'UGX'), 'UGX 1003');
+  assert.equal(testMoney('1003', 'UGX'), 'UGX 1,003');
   assert.equal(testMoney('2.10', 'EUR'), 'EUR TEST 2.10');
   assert.equal(testDemoAmount('1000'), true);
   for (const value of ['1.5', '1.00', '1e3', 'NaN', '0', '1000001']) assert.equal(testDemoAmount(value), false);

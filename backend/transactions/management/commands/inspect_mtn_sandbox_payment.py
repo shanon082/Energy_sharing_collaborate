@@ -10,7 +10,7 @@ from transactions.payment_settlement import PaymentSettlementError
 from transactions.sandbox_payments import validate_sandbox_evidence, SandboxEvidenceError
 from mtn_momo.sandbox import MTNSandbox, SandboxProviderError
 from mtn_momo.diagnostics import test_scenario
-from mtn_momo.provenance import credential_identity
+from mtn_momo.provenance import credential_identity, submission_assessment
 from django.conf import settings
 
 
@@ -23,7 +23,7 @@ class Command(BaseCommand):
 
     def handle(self, *args, **options):
         require_sandbox()
-        row = PaymentIntent.objects.filter(provider='MTN_SANDBOX', currency='EUR',
+        row = PaymentIntent.objects.filter(provider='MTN_SANDBOX', currency__in=['EUR', 'UGX'],
                                            provider_reference=options['reference']).first()
         if row is None:
             raise CommandError('Existing MTN sandbox reference not found; nothing submitted.')
@@ -39,6 +39,9 @@ class Command(BaseCommand):
         result['current_process_credentials'] = credential_identity(settings.MTN_SANDBOX_CONFIG)
         result['submission_credentials'] = (row.sandbox_context or {}).get('mtn_submission_credentials', 'LEGACY_PROVENANCE_UNKNOWN')
         result['observed_processes'] = (row.sandbox_context or {}).get('mtn_diagnostics', {})
+        result['original_submission'] = submission_assessment(row)
+        from transactions.reconciliation_policy import review_info
+        result['reconciliation'] = review_info(row)
         if options['lookup']:
             adapter = None
             try:

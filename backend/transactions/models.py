@@ -108,6 +108,7 @@ class PaymentIntent(models.Model):
     amount = models.DecimalField(max_digits=20, decimal_places=2)
     currency = models.CharField(max_length=3, default="UGX")
     provider = models.CharField(max_length=20, default="MTN_PRODUCTION")
+    payer_msisdn = models.CharField(max_length=15, blank=True, default="")
     provider_reference = models.UUIDField(unique=True)
     # Optional for legacy web callers; mobile supplies it for retry-safe initiation.
     client_request_id = models.UUIDField(null=True, blank=True, unique=True)
@@ -147,8 +148,8 @@ class PaymentIntent(models.Model):
                 condition=(
                     models.Q(purpose="PURCHASE", purchase__isnull=False, repayment__isnull=True, meter__isnull=False, sandbox_loan__isnull=True) & ~models.Q(provider__in=["MTN_SANDBOX", "LOCAL_DEMO"])
                     | models.Q(purpose="LOAN_REPAYMENT", purchase__isnull=True, repayment__isnull=False, meter__isnull=True, sandbox_loan__isnull=True) & ~models.Q(provider__in=["MTN_SANDBOX", "LOCAL_DEMO"])
-                    | models.Q(provider="MTN_SANDBOX", currency="EUR", sandbox_quote__isnull=False, purpose="PURCHASE", purchase__isnull=True, repayment__isnull=True, sandbox_loan__isnull=True, meter__isnull=False)
-                    | models.Q(provider="MTN_SANDBOX", currency="EUR", sandbox_quote__isnull=False, purpose="LOAN_REPAYMENT", purchase__isnull=True, repayment__isnull=True, sandbox_loan__isnull=False, meter__isnull=True)
+                    | models.Q(provider="MTN_SANDBOX", currency__in=["EUR", "UGX"], sandbox_quote__isnull=False, purpose="PURCHASE", purchase__isnull=True, repayment__isnull=True, sandbox_loan__isnull=True, meter__isnull=False)
+                    | models.Q(provider="MTN_SANDBOX", currency__in=["EUR", "UGX"], sandbox_quote__isnull=False, purpose="LOAN_REPAYMENT", purchase__isnull=True, repayment__isnull=True, sandbox_loan__isnull=False, meter__isnull=True)
                     | models.Q(provider="LOCAL_DEMO", currency="UGX", sandbox_quote__isnull=False, purpose="PURCHASE", purchase__isnull=True, repayment__isnull=True, sandbox_loan__isnull=True, meter__isnull=False)
                     | models.Q(provider="LOCAL_DEMO", currency="UGX", sandbox_quote__isnull=False, purpose="LOAN_REPAYMENT", purchase__isnull=True, repayment__isnull=True, sandbox_loan__isnull=False, meter__isnull=True)
                 ),
@@ -166,3 +167,13 @@ class PaymentIntent(models.Model):
 
 
 from transactions.sandbox_models import SandboxSettlement, SandboxUGXInstruction, SandboxUGXSettlement, SandboxCheckout  # noqa: F401
+
+
+class MoMoTransaction(PaymentIntent):
+    """MoMo view of the canonical ledger; no parallel settlement authority."""
+    @property
+    def momo_reference(self):
+        return self.provider_reference
+
+    class Meta:
+        proxy = True

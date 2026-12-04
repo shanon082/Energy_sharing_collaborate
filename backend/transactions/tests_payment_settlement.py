@@ -26,7 +26,7 @@ from wallet.models import UnitBalance, Wallet as LegacyMoneyWallet
 
 
 REAL_PROVIDER = {
-    "ENVIRONMENT": "production",
+    "ENVIRONMENT": "mtnuganda",
     "SUBSCRIPTION_KEY": "test-only",
     "API_USER_ID": "test-only",
     "API_KEY": "test-only",

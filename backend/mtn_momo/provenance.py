@@ -61,3 +61,31 @@ def select_status_config(intent, current, previous):
             return config, 'RECOVERY_API_USER'
     # A lookup under a new user is not proof that the original request failed.
     return current, 'API_USER_CHANGED_RECOVERY_UNAVAILABLE'
+
+
+def submission_assessment(intent):
+    """Classify recorded dispatch evidence; a later 404 is never submission proof."""
+    context = intent.sandbox_context or {}
+    diagnostics = context.get('mtn_diagnostics', {})
+    response = diagnostics.get('submission', {})
+    validation = diagnostics.get('submission_validation', {})
+    reference = str(intent.provider_reference)
+    if response.get('http_status') == 202:
+        recorded_reference = response.get('request_reference')
+        return {'finding': 'ACCEPTED', 'http_status': 202,
+                'recorded_request_reference': recorded_reference,
+                'reference_match': recorded_reference == reference if recorded_reference else None,
+                'reference_evidence': 'RECORDED_HEADER' if recorded_reference else 'LEGACY_LOG_REFERENCE_ONLY'}
+    if (validation.get('code') == 'MTN_TEST_SCENARIO_UNSUPPORTED'
+            and context.get('checkout_submission_proof') == 'PRE_IO_CHECKOUT-v1'
+            and intent.reconcile_attempts == 1) and not response:
+        return {'finding': 'NEVER_SUBMITTED', 'basis': 'LOCAL_SCENARIO_VALIDATION_BEFORE_AUTH_AND_DISPATCH',
+                'recorded_request_reference': None}
+    if (intent.submission_state == 'NEW' and intent.reconcile_attempts == 0
+            and not intent.reconcile_lease_id and not intent.reconcile_lease_until
+            and context.get('checkout_submission_proof') == 'PRE_IO_CHECKOUT-v1'):
+        return {'finding': 'NEVER_SUBMITTED', 'basis': 'UNUSED_PRE_IO_REFERENCE',
+                'recorded_request_reference': None}
+    return {'finding': 'UNKNOWN', 'basis': 'NO_RECORDED_ACCEPTANCE_OR_PROVEN_PRE_DISPATCH_REJECTION',
+            'original_credential_scope': 'RECORDED' if context.get('mtn_submission_credentials') else 'UNKNOWN',
+            'recorded_request_reference': response.get('request_reference')}

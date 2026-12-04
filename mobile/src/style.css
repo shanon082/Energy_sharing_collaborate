@@ -510,3 +510,5 @@ p { line-height: 1.6; }
 .measured-day-chart li { display: grid; grid-template-columns: 7rem minmax(2rem, 1fr) 8rem; align-items: center; gap: .5rem; }
 .measured-day-chart meter { width: 100%; }
 .measured-day-chart meter[hidden] { display: block; visibility: hidden; }
+
+.consumer-redesign .loan-balance { display: block; margin: .2rem 0 .75rem; font-size: 1.7rem; font-weight: 700; }

@@ -5,7 +5,9 @@ from django.conf import settings
 from django.core.exceptions import ImproperlyConfigured
 from backend.feature_config import parse_feature_bool
 
-POLICY = 'UGX-MTN-TEST-AUTH-v1'
+from mtn_momo.currency_mapping import MAPPING_POLICY, LEGACY_POLICY
+
+POLICY = MAPPING_POLICY
 PROVIDER_AMOUNT = Decimal('1.00')
 
 
@@ -39,8 +41,8 @@ def validate_configuration():
     cfg = getattr(settings, 'MTN_SANDBOX_CONFIG', {})
     if (not enabled() or cfg.get('BASE_URL') != 'https://sandbox.momodeveloper.mtn.com'
             or cfg.get('CURRENCY') != 'EUR' or cfg.get('ENVIRONMENT') != 'sandbox'
-            or getattr(settings, 'SANDBOX_UGX_AUTHORIZATION_POLICY', POLICY) != POLICY):
-        raise ImproperlyConfigured('UGX test authorization requires the alwaysdata consumer sandbox, MTN_SANDBOX/EUR and UGX-MTN-TEST-AUTH-v1; production is forbidden.')
+            or getattr(settings, 'SANDBOX_UGX_AUTHORIZATION_POLICY', POLICY) not in {POLICY, LEGACY_POLICY}):
+        raise ImproperlyConfigured('UGX test authorization requires the alwaysdata consumer sandbox, MTN_SANDBOX/EUR and the UGX numeric mapping policy; production is forbidden.')
 
 
 def require_recovery_profile():

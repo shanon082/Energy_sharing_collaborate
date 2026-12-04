@@ -1,0 +1,111 @@
+{
+  "complete": true,
+  "scope": "Actual production web + APK web bundle; synthetic APIs; no live account writes or physical-phone test",
+  "results": [
+    {
+      "surface": "web-small",
+      "width": 320,
+      "scenario": "expired-new-purchase",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "web-small",
+      "width": 320,
+      "scenario": "failed-purchase",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "web-small",
+      "width": 320,
+      "scenario": "partial-repayment",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "web-tablet",
+      "width": 768,
+      "scenario": "expired-new-purchase",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "web-tablet",
+      "width": 768,
+      "scenario": "failed-purchase",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "web-tablet",
+      "width": 768,
+      "scenario": "partial-repayment",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "web-phone",
+      "width": 390,
+      "scenario": "expired-new-purchase",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "web-phone",
+      "width": 390,
+      "scenario": "failed-purchase",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "web-phone",
+      "width": 390,
+      "scenario": "partial-repayment",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "web-desktop",
+      "width": 1440,
+      "scenario": "expired-new-purchase",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "web-desktop",
+      "width": 1440,
+      "scenario": "failed-purchase",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "web-desktop",
+      "width": 1440,
+      "scenario": "partial-repayment",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "android-bundle",
+      "width": 390,
+      "scenario": "expired-new-purchase",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "android-bundle",
+      "width": 390,
+      "scenario": "failed-purchase",
+      "newReferenceVerified": true,
+      "passed": true
+    },
+    {
+      "surface": "android-bundle",
+      "width": 390,
+      "scenario": "partial-repayment",
+      "newReferenceVerified": true,
+      "passed": true
+    }
+  ]
+}

@@ -8,6 +8,8 @@ from meter.api.prototype_views import (PrototypeSessionView, PrototypeRedeemView
     PrototypeTelemetryView, PrototypeMeasurementPrepareView, PrototypeMeasurementCommitView)
 
 urlpatterns = [
+    path("momo/", include("mtn_momo.urls")),
+
     path("prototype-device/v1/session/", PrototypeSessionView.as_view()),
     path("prototype-device/v1/redeem/", PrototypeRedeemView.as_view()),
     path("prototype-device/v1/ack/", PrototypeAckView.as_view()),

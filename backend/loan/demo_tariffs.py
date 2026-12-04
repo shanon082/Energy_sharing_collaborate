@@ -47,7 +47,7 @@ def pricing_inputs(owner):
         unavailable(f"Tariff unavailable: {exc}")
     # Stable allocation source identity: delivery records and loans are never purchases.
     old = Q(accounting_environment='UGX_DEMO', purchase_intent__provider='LOCAL_DEMO', purchase_intent__currency='UGX')
-    authorized = Q(accounting_environment='SANDBOX', purchase_intent__provider='MTN_SANDBOX', purchase_intent__currency='EUR',
+    authorized = Q(accounting_environment='SANDBOX', purchase_intent__provider='MTN_SANDBOX', purchase_intent__currency__in=['EUR', 'UGX'],
         purchase_intent__ugx_instruction__currency='UGX', purchase_intent__ugx_instruction__business_settlement__isnull=False)
     purchased = EnergyAllocation.objects.filter(old | authorized, owner=owner,
         purchase_intent__owner=owner, purchase_intent__purpose='PURCHASE', purchase_intent__status='SETTLED',

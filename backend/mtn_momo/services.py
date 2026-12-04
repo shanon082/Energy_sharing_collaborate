@@ -5,7 +5,7 @@ import uuid
 import requests
 from django.conf import settings
 
-from .config import MTN_MOMO_CONFIG, MTN_TEST_NUMBERS
+from .config import MTN_MOMO_CONFIG
 
 logger = logging.getLogger(__name__)
 
@@ -28,9 +28,8 @@ class MTNMoMoService:
 
   def _charge_amount_and_currency(self, ugx_amount):
     """Sandbox MoMo only accepts EUR; production uses UGX."""
-    if self.environment == "sandbox":
-      return "1", "EUR"
-    return str(int(ugx_amount)), "UGX"
+    from mtn_momo.currency_mapping import provider_money
+    return provider_money(ugx_amount, self.environment)
 
   def get_api_token(self):
     if not self.api_user_id or not self.api_key:
@@ -61,7 +60,11 @@ class MTNMoMoService:
     Initiate request-to-pay. `reference_id` is sent as X-Reference-Id (used for status polling).
     `external_id` is your own transaction identifier in the MoMo payload.
     """
-    phone_number = self._normalize_phone(phone_number)
+    from mtn_momo.currency_mapping import provider_msisdn
+    try:
+      phone_number = provider_msisdn(self._normalize_phone(phone_number), self.environment)
+    except ValueError:
+      return {"status": "FAILED", "message": "Enter a valid payer phone number."}
     if self.environment == "sandbox":
       if not phone_number.isdigit() or len(phone_number) < 10:
         return {"status": "FAILED", "message": "Invalid phone number for MoMo sandbox"}
@@ -101,21 +104,10 @@ class MTNMoMoService:
     try:
       response = requests.post(url, headers=headers, json=payload, timeout=20)
       if response.status_code == 202:
-        sandbox_hint = ""
-        if self.environment == "sandbox":
-          sandbox_hint = (
-            " Sandbox: approve the payment in the MTN Developer portal simulator "
-            "or enter the PIN on the sandbox test handset."
-          )
         return {
-          "status": "PENDING",
-          "message": "Payment request sent to your phone.",
-          "reference_id": reference_id,
-          "external_id": str(external_id),
-          "user_prompt": (
-            "Check your phone now and enter your Mobile Money PIN to approve the payment."
-            + sandbox_hint
-          ),
+          "status": "PENDING", "message": "Waiting for MTN confirmation.",
+          "reference_id": reference_id, "external_id": str(external_id),
+          "user_prompt": "MTN Sandbox Environment. No real money will be deducted." if self.environment == "sandbox" else "Approve the request on your phone.",
         }
       logger.error("Payment request failed with HTTP %s", response.status_code)
       return {
@@ -152,7 +144,7 @@ class MTNMoMoService:
           "FAILED": "FAILED",
         }
         return {
-          "provider": "MTN_PRODUCTION" if self.environment == "production" else "MTN_SANDBOX",
+          "provider": "MTN_PRODUCTION" if self.environment == "mtnuganda" else "MTN_SANDBOX",
           "reference_id": str(reference_id),
           "external_id": data.get("externalId"),
           "status": status_map.get(raw_status, "UNKNOWN"),

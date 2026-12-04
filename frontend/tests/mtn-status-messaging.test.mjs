@@ -11,7 +11,7 @@ test('shared web/Android status text uses Django settlement, never elapsed time 
   for(const code of ['MTN_AUTH_HTTP','MTN_STATUS_TRANSPORT','EVIDENCE_AMOUNT'])
     assert.equal(paymentStatusMessage({...row,reconciliation_error:code}),'Confirmation unavailable; checking the saved reference');
   assert.equal(paymentStatusMessage({...row,submission_state:'OUTCOME_UNKNOWN'}),'Confirmation unavailable; checking the saved reference');
-  assert.equal(paymentStatusMessage({...row,checkout:{expired:true}}),'Checkout expired. Confirmation was not received.');
+  assert.equal(paymentStatusMessage({...row,checkout:{expired:true}}),'Cancelled — confirmation timeout');
   assert.equal(paymentStatusMessage({...row,status:'FAILED'}),'Payment failed');
   assert.equal(paymentStatusMessage({...row,status:'SETTLED'}),'Payment completed');
   assert.throws(()=>parseTestPayment({...row,status:200}));

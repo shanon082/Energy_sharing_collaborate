@@ -104,12 +104,12 @@ CORS_ALLOWED_ORIGINS = _base_origins
 CORS_ALLOW_CREDENTIALS = True
 CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOW_METHODS = ['GET', 'POST', 'PATCH', 'OPTIONS']
-CORS_ALLOW_HEADERS = ['authorization', 'content-type']
+CORS_ALLOW_HEADERS = ['authorization', 'content-type', 'idempotency-key']
 
 # =============================
-from mtn_momo.config import MTN_MOMO_CONFIG, should_simulate_payments  # noqa: E402
+from mtn_momo.config import MTN_MOMO_CONFIG  # noqa: E402
 
-MTN_USE_SIMULATED_PAYMENTS = should_simulate_payments()
+MTN_USE_SIMULATED_PAYMENTS = False  # MTN outcomes always come from authenticated provider evidence.
 
 THINGSBOARD_BASE_URL = get_env_variable("THINGSBOARD_BASE_URL", "https://iot.energy-share.sun.ac.ug")
 # Server-to-server URL when TB runs on the same production host (bypasses public DNS/firewall hairpin).

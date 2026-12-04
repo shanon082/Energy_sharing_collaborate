@@ -37,11 +37,16 @@ class Command(BaseCommand):
         if targeted != options['status_only']:
             raise CommandError('Use --reference and --status-only together. A targeted recovery can never submit a charge.')
         from transactions.checkouts import overdue_checkouts, expire_due_checkouts, SUBMISSION_PROOF
+        from transactions.reconciliation_policy import (
+            manual_review_rows, unknown_reference_candidates, hold_historical_unknowns)
         def due_ids():
             now = timezone.now()
-            rows = PaymentIntent.objects.filter(provider="MTN_SANDBOX", currency="EUR", status="PENDING").filter(
+            rows = PaymentIntent.objects.filter(provider="MTN_SANDBOX", currency__in=["EUR", "UGX"], status="PENDING").filter(
                 Q(reconcile_lease_until__isnull=True) | Q(reconcile_lease_until__lte=now)).exclude(checkout__initiation_cancelled_at__isnull=False)
             rows = rows.filter(provider_reference=options['reference']) if targeted else rows.filter(reconcile_after__lte=now)
+            if not targeted:
+                rows = rows.exclude(pk__in=manual_review_rows().values('pk')).exclude(
+                    pk__in=unknown_reference_candidates(now).values('pk'))
             if not targeted and (provider_mode() != "MTN_SANDBOX" or new_mtn_payments_paused()):
                 # Only provably unsubmitted NEW records are paused. Ambiguous
                 # metadata still needs status recovery under its original provider.
@@ -61,6 +66,7 @@ class Command(BaseCommand):
                 return (active[:options['limit']-1] + old[:1])
             return (active + old)[:options['limit']]
         if not options["run"]:
+            self.stdout.write(f'DRY_RUN historical_review_ids={list(unknown_reference_candidates().values_list("pk", flat=True)[:100])}; no writes')
             self.stdout.write(f'DRY_RUN overdue_checkout_ids={list(overdue_checkouts().values_list("pk", flat=True)[:20])}; no writes')
             self.stdout.write(f"DRY_RUN due_intent_ids={due_ids()}; no provider call")
             return
@@ -71,6 +77,8 @@ class Command(BaseCommand):
         signal.signal(signal.SIGALRM, deadline)
         signal.alarm(options["max_seconds"])
         try:
+            held = [] if targeted else hold_historical_unknowns(stop_before=started+options['max_seconds']-25)
+            self.stdout.write(f'manual_review_intent_ids={held}; external outcomes unchanged')
             expired = [] if targeted else expire_due_checkouts(limit=20, stop_before=started+options['max_seconds']-25)
             self.stdout.write(f'local_checkout_expiry_ids={expired}; provider outcomes unchanged')
             ids = due_ids()

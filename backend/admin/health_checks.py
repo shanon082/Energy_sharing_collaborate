@@ -243,17 +243,9 @@ def check_mtn_momo() -> dict:
     if getattr(settings, "ALWAYSDATA_TESTING", False):
         return _component("Mtn Momo", "AMBER", error="Unavailable in alwaysdata Free testing; no network probe performed", extras={"celery_dispatch_ok": False})
     start = time.perf_counter()
-    from mtn_momo.config import is_momo_configured, should_simulate_payments
+    from mtn_momo.config import is_momo_configured
     from mtn_momo.services import MTNMoMoService
 
-    if should_simulate_payments():
-        reason = "MTN_USE_SIMULATED_PAYMENTS enabled" if os.getenv("MTN_USE_SIMULATED_PAYMENTS") else "credentials missing"
-        return _component(
-            "MTN MoMo API",
-            "AMBER",
-            error=f"Simulated payments ({reason})",
-            latency_ms=_latency_ms(start),
-        )
     if not is_momo_configured():
         return _component(
             "MTN MoMo API",

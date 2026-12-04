@@ -5,7 +5,7 @@ import https from 'node:https';
 import { randomUUID } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 const mapped = process.env.CONSUMER_FIXTURE_UGX_AUTHORIZATION === '1';
-const authorization = {policy:'UGX-MTN-TEST-AUTH-v1',provider:'MTN_SANDBOX',currency:'EUR',amount:'1.00',no_real_money:true};
+const authorization = {policy:'UGX-MTN-NUMERIC-MAP-v2',provider:'MTN_SANDBOX',currency:'EUR',amount_mode:'SAME_NUMERIC_AMOUNT',business_currency:'UGX',no_real_money:true};
 const owner = 7, now = () => new Date().toISOString();
 const ago = seconds => new Date(Date.now() - seconds * 1000).toISOString();
 const policy = { id: 'BROWSER-FIXTURE-ONLY', currency: 'UGX', environment: 'UGX_DEMO', minimum: '1000', maximum: '50000', starter_limit: '5000', interest_percent: '5', fee: '0', rate_per_kwh: null, due_days: 7, penalty_percent: '0', rounding: 'Stored synthetic fixture', purchase_per_point: '10000', purchase_score_cap: 10, score_threshold: 80 };
@@ -38,7 +38,7 @@ function assessment(id) {
 }
 function result(res,status,data) { res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data)); }
 function finish(payment) {
- if(mode.onlyLatest && payments[0]?.reference!==payment.reference)return;
+ if(mode.onlyLatest && (stats.initiations===0 || payments[0]?.reference!==payment.reference))return;
  if ((mapped&&!mode.confirmPayments)||mode.hold||Date.now()<Date.parse(payment.demo_eligible_at)||payment.status!=='PENDING') return;
  if(mode.failPayments){payment.status='FAILED';if(payment.provider_receipt)payment.provider_receipt.status='FAILED';return;}
  payment.status='SETTLED';stats.providerConfirmations++;const root=payment.operation_reference||payment.reference;const winner=fulfillments.get(root);if(!winner)fulfillments.set(root,payment.reference);if(!winner)stats.completions++;if(payment.provider_receipt){payment.provider_receipt.status='SETTLED';payment.provider_receipt.transaction_id='synthetic-provider-'+payment.reference;}payment.settled_at=now();
@@ -58,17 +58,17 @@ function checkout(payment) {
   operation_reference:root,replaces_reference:payment.replaces_reference||null,fulfilled_reference:winner,
   business_effect:additional?'ADDITIONAL_AUTHORIZATION_REVIEW':payment.status==='SETTLED'?'FULFILLED':'NONE',
   retry_available:mapped&&expired&&!winner&&!payments.some(row=>row.replaces_reference===payment.reference),
-  message:additional?'Additional successful test authorization retained for review; this operation was already fulfilled. No second financial effect.':expired?'Checkout expired. Confirmation was not received.':'Waiting for the confirmed payment outcome.'};
+  message:additional?'Additional successful test authorization retained for review; this operation was already fulfilled. No second financial effect.':expired?'Cancelled — confirmation timeout':'Waiting for the confirmed payment outcome.'};
 }
 const serialize=payment=>({...payment,server_time:now(),checkout:checkout(payment)});
 function newPayment(body,q,original=null) {
  const started=now();const payment={reference:randomUUID(),client_request_id:body.client_request_id,purpose:body.purpose,
-  provider:'LOCAL_DEMO',currency:'UGX',environment:'UGX_DEMO',status:'PENDING',amount:body.amount||q.terms.amount,
+  provider:'LOCAL_DEMO',currency:'UGX',environment:'UGX_DEMO',status:'PENDING',amount:String(body.amount||q.terms.amount),
   meter_id:q?.terms.meter_id||loans.find(row=>row.id===body.loan_id).meter_id,loan_id:body.loan_id||null,
   billed:'0',residual:'0',applied:'0',excess:'0',allocated_kwh:null,allocation_id:null,initiated_at:started,settled_at:null,
   demo_eligible_at:new Date(Date.parse(started)+5000).toISOString(),server_time:started,submission_state:'ACCEPTED',reconciliation_error:'',next_check_at:started};
  if(mapped){payment.provider='MTN_SANDBOX';payment.instruction_id=randomUUID();payment.authorization_policy=authorization.policy;payment.demo_eligible_at=null;
-  payment.provider_receipt={reference:payment.reference,external_id:'fixture-'+payment.reference,transaction_id:null,amount:'1.00',currency:'EUR',environment:'MTN_SANDBOX',status:'PENDING',purpose:'TEST_AUTHORIZATION',no_real_money:true};}
+  payment.provider_receipt={reference:payment.reference,external_id:'fixture-'+payment.reference,transaction_id:null,amount:payment.amount,currency:'EUR',environment:'MTN_SANDBOX',status:'PENDING',purpose:'SANDBOX_COLLECTION',no_real_money:true};}
  if(original){payment.operation_reference=original.operation_reference||original.reference;payment.replaces_reference=original.reference;}
  payments.unshift(payment);return payment;
 }
@@ -143,9 +143,9 @@ const handler=async(req,res)=>{
   stats.applications++;const q=quotes.get(body.quote_id);const loan={id:randomUUID(),client_request_id:body.client_request_id,meter_id:q.terms.meter_id,currency:'UGX',environment:'UGX_DEMO',status:mode.rejectSubmit?'REJECTED':'DISBURSED',principal:q.terms.amount,total_due:q.terms.total_due,applied_repayments:'0',outstanding:mode.rejectSubmit?'0':q.terms.total_due,terms:q.terms,assessment:assessment(q.terms.meter_id),created_at:now(),due_at:dueAt(),closed_at:null,allocation_id:mode.rejectSubmit?null:202,allocated_kwh:mode.rejectSubmit?null:q.terms.energy_kwh,reason:mode.rejectSubmit?'Not approved: controlled server-side eligibility decision.':'Approved using your stored assessment.'};loans.push(loan);return result(res,201,{loan});
  }
  if(path==='sandbox/payments/'&&req.method==='GET')return mode.paymentsError?result(res,503,{message:'Fixture payment history unavailable.'}):result(res,200,{payments:payments.map(serialize),pending:payments.filter(row=>row.status==='PENDING').map(serialize)});
- if(path==='sandbox/payments/'&&req.method==='POST'){
+ if((path==='sandbox/payments/'||path==='momo/payments/')&&req.method==='POST'){
   const existing=payments.find(row=>row.client_request_id===body.client_request_id);if(existing)return result(res,200,{payment:existing,reused:true});
-  stats.initiations++;stats.newOperationFlags=[...(stats.newOperationFlags||[]),body.new_operation===true];const payment=newPayment(body,quotes.get(body.quote_id));return result(res,202,{payment:serialize(payment),reused:false});
+  stats.initiations++;stats.newOperationFlags=[...(stats.newOperationFlags||[]),body.new_operation===true];stats.submittedAmounts=[...(stats.submittedAmounts||[]),body.amount];stats.submittedPhones=[...(stats.submittedPhones||[]),body.payer_msisdn];const payment=newPayment(body,quotes.get(body.quote_id));stats.lastInitiatedReference=payment.reference;return result(res,202,{payment:serialize(payment),reused:false});
  }
  if(path.startsWith('sandbox/payment-recovery/'))return result(res,200,{payment:payments.find(row=>path.includes(row.client_request_id))?serialize(payments.find(row=>path.includes(row.client_request_id))):null});
  if(/^sandbox\/payments\/.+\/retry\/$/.test(path)&&req.method==='POST'){
@@ -154,8 +154,8 @@ const handler=async(req,res)=>{
   stats.initiations++;const payment=newPayment({...body,purpose:original.purpose,amount:original.amount,loan_id:original.loan_id},{terms:{amount:original.amount,meter_id:original.meter_id}},original);
   return result(res,202,{payment:serialize(payment)});
  }
- if(/^sandbox\/payments\/.+\/$/.test(path)){
-  const payment=payments.find(row=>path.includes(row.reference));if(!payment)return result(res,404,{});if(mode.statusDelay)await new Promise(resolve=>setTimeout(resolve,mode.statusDelay));if(req.method==='POST')finish(payment);
+ if(/^sandbox\/payments\/.+\/$/.test(path)||/^momo\/status\/.+\/$/.test(path)){
+  const payment=payments.find(row=>path.includes(row.reference));if(!payment)return result(res,404,{});if(mode.statusDelay)await new Promise(resolve=>setTimeout(resolve,mode.statusDelay));if(req.method==='POST'||path.startsWith('momo/status/'))finish(payment);
   return result(res,200,{payment:serialize(payment)});
  }
  if(path==='meter/energy-tokens/'){

@@ -40,7 +40,7 @@ def policy():
         from copy import deepcopy
         from transactions.ugx_authorization import AUTHORIZATION
         cfg = deepcopy(getattr(settings, "DEMO_POLICY", None) or demo_configuration({})[1])
-        cfg.update(id='DEMO-UGX-MTN-AUTH-v1', authorization=AUTHORIZATION, energy_environment='SANDBOX')
+        cfg.update(id='DEMO-UGX-MTN-MAP-v2', minimum='100', authorization=AUTHORIZATION, energy_environment='SANDBOX')
         return cfg
     if provider_mode() == LOCAL_DEMO:
         return getattr(settings, "DEMO_POLICY", None) or demo_configuration({})[1]

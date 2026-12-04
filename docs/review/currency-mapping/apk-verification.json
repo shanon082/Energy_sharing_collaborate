@@ -1,0 +1,20 @@
+{
+  "apk": "mobile/android/app/build/outputs/apk/debug/app-debug.apk",
+  "sha256": "04f7eecd3e405f22c1077976e6d61fb327261644fbd7cd4a89c4cab50eed914c",
+  "bytes": 4532004,
+  "package": "package: name='org.gpawa.consumer.prototype' versionCode='6' versionName='1.2.3-momo' platformBuildVersionName='16' platformBuildVersionCode='36' compileSdkVersion='36' compileSdkVersionCodename='16'",
+  "signing_certificate_sha256": "e9fb53040e78b6a525b67462cc5cc72a656de66ebe6c55061714e785eae86b4c",
+  "existing_certificate_preserved": true,
+  "all_dist_files_match_apk": [
+    "assets/index-pnadrrVk.css",
+    "assets/index-rsAFElDj.js",
+    "assets/web-CiGfEquM.js",
+    "assets/web-yBimzSD0.js",
+    "gpawa-mark.png",
+    "index.html"
+  ],
+  "api_base": "https://shanonsimon.alwaysdata.net/api/v1",
+  "fixture_credentials_or_hosts_included": false,
+  "physical_android_install_tested": false,
+  "legacy_fixed_amount_backend_collections_blocked": true
+}

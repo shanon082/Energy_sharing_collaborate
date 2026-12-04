@@ -150,3 +150,9 @@ use `npm run dev:turbopack`. Only one compiler may use .next/dev at a time.
 The initial failure was captured in the dev log; a later request served that
 exact JavaScript asset and /auth/login/ with HTTP200. That establishes an
 intermittent loading failure, not a reproducible PublicHeader component exception.
+
+## MTN MoMo sandbox payment testing
+
+The shared web/Android form accepts a whole UGX amount (minimum 100) and a typed payer phone number. The scenario dropdown and separate EUR 1 authorization have been removed. The backend sends the **same numeric amount** in EUR to MTN's public sandbox while new business records remain UGX; Uganda production uses UGX at the provider boundary.
+
+Application test stand-ins are `256771234560` (ordinary success), `256771234561` (failure), and `256771234562` (ongoing confirmation/local timeout). They map to MTN's actual test numbers; they are not official Uganda sandbox accounts. MTN determines the result. See [the integration and test guide](../docs/mtn-momo.md) for exact mappings, API payloads, callback verification, idempotency and deployment.

@@ -1,0 +1,29 @@
+{
+  "scope": "Local source, isolated PostgreSQL, production web build, Android bundle and APK verification",
+  "provider_http": "Mocked in database tests; synthetic browser API; no new live MTN calls",
+  "sandbox_backend_tests": 71,
+  "production_accounting_tests": 30,
+  "production_payer_follow_up_tests": 2,
+  "web_unit_tests": 48,
+  "android_shared_unit_tests": 94,
+  "migration_model_consistency": "passed",
+  "web_build": "passed",
+  "android_build": "passed",
+  "apk_version": "1.2.3-momo",
+  "apk_version_code": 6,
+  "deployment_performed": false,
+  "live_controlled_purchase_performed": false,
+  "live_controlled_repayment_performed": false,
+  "hosted_blocker": "Authorized SSH control socket is missing; fallback batch login rejected authentication",
+  "historical_original_submission": "Not newly inspected; original acceptance and credential scope cannot be established from 404 alone",
+  "additional_provider_boundary_tests": 1,
+  "legacy_backend_collection_guard": "passed",
+  "new_web_build_id": "IzXuFGu-tJgxk3i1i_SPk",
+  "responsive_browser_checks": 15,
+  "responsive_widths": [
+    320,
+    390,
+    768,
+    1440
+  ]
+}

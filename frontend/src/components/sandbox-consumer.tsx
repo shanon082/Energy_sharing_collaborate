@@ -53,7 +53,7 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
   const policy = purpose === "LOAN" ? loanPolicy : purchasePolicy;
   const pricingStatus = purpose === "LOAN" ? loanPricing : purchasePricing;
   const [amount, setAmount] = useState(loanCurrency === "UGX" ? "1000" : "2.00");
-  const [phone, setPhone] = useState("56733123453");
+  const [phone, setPhone] = useState("");
   const [quote, setQuote] = useState<TestQuote | null>(null);
   const [accepted, setAccepted] = useState(false);
   const [repayment, setRepayment] = useState("");
@@ -240,8 +240,8 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
         const decision = parseTestLoan(result.loan);
         if (current(identity)) setNotice(`${decision.status === "DISBURSED" ? "Approved" : decision.status === "REJECTED" ? "Not approved" : decision.status}: ${decision.reason}`);
       } else {
-        const result = await client.post<{ payment: unknown }>("sandbox/payments/", { purpose: kind, quote_id: terms.id,
-          terms_hash: terms.terms_hash, client_request_id: key, new_operation: true, ...(demo ? {} : { msisdn: phone }), accept_test_terms: true });
+        const result = await client.post<{ payment: unknown }>(demo ? "sandbox/payments/" : "momo/payments/", { purpose: kind, quote_id: terms.id,
+          terms_hash: terms.terms_hash, amount: Number(terms.terms.amount), client_request_id: key, new_operation: true, ...(demo ? {} : { payer_msisdn: phone }), accept_test_terms: true });
         const payment = parseTestPayment(result.payment);
         assertTestPaymentBinding(payment, { client_request_id: key, purpose: kind, amount: terms.terms.amount,
           meter_id: meterId, loan_id: null, currency, environment });
@@ -264,8 +264,8 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
     const identity = epoch.current;
     void perform(async () => {
       const key = readRetry(owner, "LOAN_REPAYMENT", paymentEnvironment) || crypto.randomUUID(); writeRetry(owner, "LOAN_REPAYMENT", key, paymentEnvironment);
-      const result = await client.post<{ payment: unknown }>("sandbox/payments/", { purpose: "LOAN_REPAYMENT", loan_id: loanId,
-        amount: repayment, new_operation: true, ...(demo ? {} : { msisdn: phone }), accept_test_terms: true, client_request_id: key });
+      const result = await client.post<{ payment: unknown }>(demo ? "sandbox/payments/" : "momo/payments/", { purpose: "LOAN_REPAYMENT", loan_id: loanId,
+        amount: Number(repayment), new_operation: true, ...(demo ? {} : { payer_msisdn: phone }), accept_test_terms: true, client_request_id: key });
       const payment = parseTestPayment(result.payment);
       assertTestPaymentBinding(payment, { client_request_id: key, purpose: "LOAN_REPAYMENT", amount: repayment,
         meter_id: loan.meter_id, loan_id: loanId, currency: paymentCurrency, environment: paymentEnvironment });
@@ -275,7 +275,7 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
     }, false, true, "PAYMENT");
   };
   const pending = payments.some(row => isActiveCheckout(row, clock));
-  const unresolvedEvidence = payments.some(row => row.status === 'PENDING');
+  const unresolvedEvidence = payments.some(row => row.status === 'PENDING' && row.reconciliation?.state !== 'REVIEW_REQUIRED');
   useEffect(() => {
     if (!unresolvedEvidence) return;
     let disposed = false; const identity = epoch.current;
@@ -286,7 +286,9 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
       if (!row || now < (nextAttempt.current.get(row.reference) ?? 0)) return;
       polling.current = true; nextAttempt.current.set(row.reference, now + (isActiveCheckout(row,now) ? 2000 : 30000));
       try {
-        const result = paymentStatusMethod(row, now) === "GET"
+        const result = row.provider === "MTN_SANDBOX"
+          ? await client.get<{ payment: unknown }>(`momo/status/${row.reference}/`)
+          : paymentStatusMethod(row, now) === "GET"
           ? await client.get<{ payment: unknown }>(`sandbox/payments/${row.reference}/`)
           : await client.post<{ payment: unknown }>(`sandbox/payments/${row.reference}/`, {});
         const record = parseTestPayment(result.payment);
@@ -346,7 +348,7 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
       await client.post('sandbox/assessment/', {meter_id: selectedMeter.id}); inFlight.current = false; await refresh();
     }, false, false); } : undefined}
     refresh={() => void refresh()} getQuote={getQuote} submit={submit} repay={repay}
-    checkPayment={row => void perform(async () => { await client.post(`sandbox/payments/${row.reference}/`, {}); inFlight.current = false; await refresh(); onChanged?.(); }, true, false)}
+    checkPayment={row => void perform(async () => { await (row.provider === "MTN_SANDBOX" ? client.get(`momo/status/${row.reference}/`) : client.post(`sandbox/payments/${row.reference}/`, {})); inFlight.current = false; await refresh(); onChanged?.(); }, true, false)}
   />;
 
   return <section className="sandbox-consumer panel">
@@ -389,10 +391,9 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
       <label><input type="checkbox" checked={accepted} onChange={event => setAccepted(event.target.checked)} /> I accept these SANDBOX TEST terms.</label>
       <button type="button" onClick={submit} disabled={blocked || !accepted || Date.parse(quote.expires_at) <= Date.now() || (purpose === "PURCHASE" && !demo && !testPhone(phone))}>{purpose === "LOAN" ? "Submit actual test application" : (demo ? "Start demo purchase" : "Initiate MTN sandbox purchase")}</button>
     </section>}
-    {!demo && <section><h3>Sandbox test scenario</h3>
-      <label>MTN Sandbox scenario<select value={phone} onChange={event => setPhone(event.target.value)}><option value="56733123453">Successful payment</option><option value="46733123450">Failed payment</option><option value="46733123453">Ongoing payment</option><option value="46733123454">Delayed payment</option></select></label>
-      <p>Use a sandbox scenario, never your real account number or PIN. Example test-only 46733123499: ordinary success scenario; 46733123450: failure; 46733123453: ongoing; 46733123454: delayed. Provider evidence, not this label, decides the outcome.</p>
-      {(!capabilities.purchases || !capabilities.repayments) && <p>Sandbox payments unavailable. Check the server capability message; no local-demo fallback is used.</p>}
+    {!demo && <section><h3>MTN Sandbox payment</h3>
+      <label>Payer phone number<input type="tel" inputMode="tel" autoComplete="tel" value={phone} onChange={event => setPhone(event.target.value)} placeholder="256771234560" required /></label>
+      <p>MTN Sandbox Environment. No real money will be deducted. Test phone stand-ins: 256771234560 for success, 256771234561 for failure, 256771234562 for ongoing confirmation. These map to MTN test numbers.</p>
     </section>}
     <section><h3>Test loans & decisions</h3>{!loaded ? <p>Loading…</p> : !loans.length ? <p>No test applications.</p> : loans.map(loan => <article className="panel" key={loan.id}>
       <strong>{loan.status} · {testMoney(loan.outstanding, loan.currency)} outstanding</strong><p>{loan.reason}</p>
@@ -417,9 +418,9 @@ export default function SandboxConsumer({ client, owner, meters, selectedMeter, 
       {row.status === "SETTLED" && row.purpose === "PURCHASE" && <EnergyTokenCard client={client} owner={owner} allocationId={row.allocation_id} />}
       {row.status === "SETTLED" && <p>{row.provider === "LOCAL_DEMO" ? DEMO_SUCCESS : paymentStatusMessage(row)} {when(row.settled_at)}. Billed {testMoney(row.billed, row.currency)}; remainder {testMoney(row.residual, row.currency)}; debt applied {testMoney(row.applied, row.currency)}; excess {testMoney(row.excess, row.currency)}. Allocation {row.allocated_kwh ?? "None"} kWh; physical delivery unconfirmed.</p>}
       {row.status === "PENDING" && row.provider === "LOCAL_DEMO" && <p role="status">{DEMO_PENDING} Processing: {demoCountdown(row, clock) ?? "Unavailable"} seconds. {demoCountdown(row, clock) === 0 && "Awaiting server confirmation — not yet successful."}</p>}
-      {row.provider_receipt && <details><summary>Provider test authorization</summary><p>EUR {row.provider_receipt.amount} · {row.authorization_policy}. Test evidence only, not a currency conversion or real UGX collection.</p></details>}
+      {row.provider_receipt && <details><summary>MTN transaction</summary><p>{row.provider_receipt.transaction_id ?? "Pending"}. MTN Sandbox Environment. No real money was deducted.</p></details>}
       {row.status === "PENDING" && row.environment !== environment && <p>This earlier request retains its original provider and currency. Scheduled reconciliation continues; it is not converted.</p>}
-      {row.status === "PENDING" && <button type="button" className="secondary" disabled={busy || offline || (row.provider === "LOCAL_DEMO" && demoCountdown(row, clock) !== 0)} onClick={() => void perform(async () => { await client.post(`sandbox/payments/${row.reference}/`, {}); inFlight.current = false; await refresh(); onChanged?.(); })}>{demo ? "Request server demo completion" : "Check with MTN (server backoff applies)"}</button>}
+      {row.status === "PENDING" && <button type="button" className="secondary" disabled={busy || offline || (row.provider === "LOCAL_DEMO" && demoCountdown(row, clock) !== 0)} onClick={() => void perform(async () => { await (row.provider === "MTN_SANDBOX" ? client.get(`momo/status/${row.reference}/`) : client.post(`sandbox/payments/${row.reference}/`, {})); inFlight.current = false; await refresh(); onChanged?.(); })}>{demo ? "Request server demo completion" : "Check with MTN (server backoff applies)"}</button>}
     </article>)}</section>
   </section>;
 }

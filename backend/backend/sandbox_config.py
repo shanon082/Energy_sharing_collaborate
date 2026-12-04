@@ -1,6 +1,7 @@
 """Explicitly versioned test defaults, no UGX/EUR conversion and no real credentials."""
 from decimal import Decimal, InvalidOperation
 import uuid
+from urllib.parse import urlparse
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_URL = "https://sandbox.momodeveloper.mtn.com"
@@ -15,6 +16,12 @@ def sandbox_configuration(environ, *, validate_credentials=True):
         raise ImproperlyConfigured("MTN sandbox requires the exact HTTPS sandbox endpoint and EUR test currency")
     config = {"BASE_URL": BASE_URL, "ENVIRONMENT": "sandbox", "CURRENCY": "EUR",
               **{key: environ.get("MTN_SANDBOX_" + key, "") for key in ("SUBSCRIPTION_KEY", "API_USER_ID", "API_KEY")}}
+    callback = environ.get('MTN_SANDBOX_CALLBACK_URL', '').strip()
+    if callback:
+        target = urlparse(callback)
+        if target.scheme not in {'http', 'https'} or not target.hostname or target.username or target.password or target.query or target.fragment or target.path != '/api/momo/callback/':
+            raise ImproperlyConfigured('MTN_SANDBOX_CALLBACK_URL must name the public /api/momo/callback/ endpoint without credentials or query parameters.')
+        config['CALLBACK_URL'] = callback
     if validate_credentials and config["API_USER_ID"]:
         try:
             uuid.UUID(config["API_USER_ID"])

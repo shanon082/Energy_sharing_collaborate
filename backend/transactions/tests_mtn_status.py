@@ -30,7 +30,7 @@ class StatusContractTests(Fixtures, TestCase):
         for payer in ("56733123453", "46733123450", "46733123451", "46733123452", "46733123454"):
             self.assertEqual(test_msisdn(payer), payer)
         with self.assertRaises(Exception):
-            test_msisdn("256771950092")
+            test_msisdn("invalid-payer")
 
     def submitted(self):
         row = self.purchase()
